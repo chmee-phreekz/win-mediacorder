@@ -6,7 +6,7 @@
   IgnorableNamespaces="uap rescap">
 
   <!-- Für die Weitergabe Publisher an das eigene Signaturzertifikat anpassen. -->
-  <Identity Name="MediaRecorder.App" Publisher="CN=MediaRecorder Dev" Version="1.56.0.0" />
+  <Identity Name="MediaRecorder.App" Publisher="CN=MediaRecorder Dev" Version="1.57.0.0" />
 
   <Properties>
     <DisplayName>Media Recorder</DisplayName>
@@ -37,7 +37,8 @@
   </Applications>
 
   <!--
-    Kompressor (Audio) und LUT (Video): Media Foundation aktiviert Effekte nur über eine echte Registrierung.
+    Kompressor (Audio) und LUT (Video) für die Aufnahme, ClipVideoEffect (Blenden) und ClipAudioEffect (Toneffekte)
+    für den Schnitt: Media Foundation aktiviert Effekte nur über eine echte Registrierung.
     Im Paket geschieht das hier, ohne Adminrechte und ohne Registry-Einträge.
   -->
   <Extensions>
@@ -46,6 +47,8 @@
         <Path>WinRT.Host.dll</Path>
         <ActivatableClass ActivatableClassId="MediaRecorder.Effects.CompressorEffect" ThreadingModel="both" />
         <ActivatableClass ActivatableClassId="MediaRecorder.Effects.LutEffect" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="MediaRecorder.Effects.ClipVideoEffect" ThreadingModel="both" />
+        <ActivatableClass ActivatableClassId="MediaRecorder.Effects.ClipAudioEffect" ThreadingModel="both" />
       </InProcessServer>
     </Extension>
   </Extensions>

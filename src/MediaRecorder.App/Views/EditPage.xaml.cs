@@ -8,6 +8,7 @@ using MediaRecorder.App.Services;
 using MediaRecorder.App.Services.Editing;
 using MediaRecorder.App.ViewModels;
 using MediaRecorder.Core.Editing;
+using MediaRecorder.Core.Video;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -37,6 +38,8 @@ public sealed partial class EditPage : Page
         TimelineView.SelectionChanged += (_, id) => ViewModel.SelectedClipId = id;
         TimelineView.AssetDropped += (_, e) => ViewModel.AddAsset(e.AssetId, e.Track, e.Time);
         TimelineView.EditRejected += (_, msg) => ViewModel.InfoMessage = msg;
+        TimelineView.EffectDropped += async (_, e) => await ApplyEffectAsync(e);
+        TimelineView.ClipMenuProvider = BuildClipMenu;
         ApplyZoom(ZoomSlider.Value);
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -170,6 +173,118 @@ public sealed partial class EditPage : Page
                 "Entfernen"))
             return;
         ViewModel.RemoveAssetCommand.Execute(item);
+    }
+
+    // ---------- Effekte ----------
+
+    private void EffectTile_DragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string name || !Enum.TryParse<EffectTool>(name, out var tool)) return;
+        args.Data.SetText(TimelineControl.EffectDragPrefix + name);
+        args.Data.Properties[TimelineControl.EffectDragProperty] = name;
+        args.Data.RequestedOperation = DataPackageOperation.Copy;
+        TimelineView.PendingEffectDrag = tool;
+    }
+
+    private void EffectTile_DropCompleted(UIElement sender, DropCompletedEventArgs args) => TimelineView.PendingEffectDrag = null;
+
+    private async Task ApplyEffectAsync(EffectDroppedEventArgs e)
+    {
+        try
+        {
+            string? lut = null;
+            if (e.Tool == EffectTool.ColorLut)
+            {
+                // Erst prüfen, ob der Effekt hier passt, dann nach der Datei fragen.
+                try { ViewModel.Timeline.ResolveTool(e.ClipId, e.Tool, e.AtHead); }
+                catch (InvalidOperationException ex) { ViewModel.InfoMessage = ex.Message; return; }
+                lut = await PickLutAsync();
+                if (lut is null) return;
+            }
+            ViewModel.ApplyEffectTool(e.ClipId, e.Tool, e.AtHead, lut);
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Report(ex, "Effekt anwenden");
+        }
+    }
+
+    /// <summary>Fragt nach einer .cube-Datei und prüft, ob sie lesbar ist. null = abgebrochen oder ungültig.</summary>
+    private async Task<string?> PickLutAsync()
+    {
+        var path = await FilePickers.PickFileAsync([".cube"]);
+        if (path is null) return null;
+        try
+        {
+            CubeLut.Load(path);
+            return path;
+        }
+        catch (Exception ex)
+        {
+            ViewModel.ErrorMessage = $"LUT-Datei kann nicht gelesen werden: {ex.Message}";
+            return null;
+        }
+    }
+
+    private static readonly double[] EffectDurations = [0.5, 1, 2, 3, 5];
+
+    /// <summary>Rechtsklick auf einen Clip: Effekte anpassen oder entfernen.</summary>
+    private MenuFlyout BuildClipMenu(TimelineClip clip)
+    {
+        var menu = new MenuFlyout();
+        if (clip.Effects.Count == 0)
+        {
+            menu.Items.Add(new MenuFlyoutItem { Text = "Keine Effekte. Symbole unter „Medien“ auf den Clip ziehen.", IsEnabled = false });
+            return menu;
+        }
+
+        foreach (var effect in clip.Effects)
+        {
+            var kind = effect.Kind;
+            var sub = new MenuFlyoutSubItem { Text = ClipEffects.Name(kind) };
+            if (effect.HasDuration)
+            {
+                var current = ClipEffects.DurationOf(clip, kind);
+                foreach (var seconds in EffectDurations)
+                {
+                    var d = TimeSpan.FromSeconds(seconds);
+                    bool fits = d <= TimeSpan.FromTicks(clip.Duration.Ticks / 2);
+                    var item = new RadioMenuFlyoutItem
+                    {
+                        Text = $"{seconds:0.#} s",
+                        GroupName = "dur" + kind,
+                        IsChecked = Math.Abs((current - d).TotalMilliseconds) < 1,
+                        IsEnabled = fits,
+                    };
+                    item.Click += (_, _) => ViewModel.SetEffectDuration(clip.Id, kind, d);
+                    sub.Items.Add(item);
+                }
+                sub.Items.Add(new MenuFlyoutSeparator());
+            }
+            else if (kind == ClipEffectKind.ColorLut)
+            {
+                var other = new MenuFlyoutItem { Text = "Andere LUT-Datei…" };
+                other.Click += async (_, _) =>
+                {
+                    if (await PickLutAsync() is { } path && ViewModel.Timeline.Find(clip.Id) is not null)
+                        ViewModel.Timeline.SetEffect(clip.Id, effect with { LutPath = path });
+                };
+                sub.Items.Add(other);
+                if (!string.IsNullOrEmpty(effect.LutPath))
+                    sub.Items.Add(new MenuFlyoutItem { Text = Path.GetFileName(effect.LutPath), IsEnabled = false });
+                sub.Items.Add(new MenuFlyoutSeparator());
+            }
+            var remove = new MenuFlyoutItem { Text = "Entfernen", Icon = new FontIcon { Glyph = "\uE74D" } };
+            remove.Click += (_, _) => ViewModel.RemoveEffect(clip.Id, kind);
+            sub.Items.Add(remove);
+            menu.Items.Add(sub);
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var clear = new MenuFlyoutItem { Text = "Alle Effekte entfernen", Icon = new FontIcon { Glyph = "\uE74D" } };
+        clear.Click += (_, _) => ViewModel.ClearEffects(clip.Id);
+        menu.Items.Add(clear);
+        return menu;
     }
 
     public Visibility IsEmpty(int count) => count == 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -23,6 +23,14 @@ public sealed class AssetDroppedEventArgs(Guid assetId, int track, TimeSpan time
     public TimeSpan Time { get; } = time;
 }
 
+public sealed class EffectDroppedEventArgs(Guid clipId, EffectTool tool, bool atHead) : EventArgs
+{
+    public Guid ClipId { get; } = clipId;
+    public EffectTool Tool { get; } = tool;
+    /// <summary>In der vorderen Clip-Hälfte abgelegt.</summary>
+    public bool AtHead { get; } = atHead;
+}
+
 /// <summary>
 /// Timeline mit drei Spuren (V2 oben, V1 darunter, A1 = reine Audiospur unten) mit Zeitlineal, Abspielkopf, In/Out-Bereich,
 /// Verschieben (auch zwischen V1 und V2; Audio bleibt auf A1), Kanten-Trimmen, Einrasten, Zoom (Strg+Mausrad) und Drag &amp; Drop aus dem Medienpool.
@@ -32,6 +40,9 @@ public sealed class TimelineControl : UserControl
 {
     /// <summary>Format der Drag-&amp;-Drop-Nutzlast aus dem Medienpool: "asset:{guid}".</summary>
     public const string DragPrefix = "asset:";
+    /// <summary>Effekt-Symbole: Text "effect:{EffectTool}", zusätzlich als Eigenschaft (in DragOver synchron lesbar).</summary>
+    public const string EffectDragPrefix = "effect:";
+    public const string EffectDragProperty = "MediaRecorder.EffectTool";
 
     private const double RulerHeight = 30;
     private const double TrackHeight = 78;
@@ -47,6 +58,7 @@ public sealed class TimelineControl : UserControl
     private readonly Rectangle _playheadLine;
     private readonly Polygon _playheadHandle;
     private readonly Dictionary<Guid, Border> _clipVisuals = new();
+    private readonly Rectangle _dropHint;
 
     private Timeline? _timeline;
     private double _pps = 60;
@@ -88,6 +100,17 @@ public sealed class TimelineControl : UserControl
             IsHitTestVisible = false,
         };
 
+        _dropHint = new Rectangle
+        {
+            Fill = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
+            Stroke = new SolidColorBrush(Colors.White),
+            StrokeThickness = 2,
+            RadiusX = 4,
+            RadiusY = 4,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+
         var headers = new StackPanel { Width = 96, Spacing = TrackGap, Padding = new Thickness(0, RulerHeight, 0, 0) };
         headers.Children.Add(TrackHeader("V2", "Overlay", "TrackV2Color"));
         headers.Children.Add(TrackHeader("V1", "Hauptspur", "TrackV1Color"));
@@ -106,6 +129,7 @@ public sealed class TimelineControl : UserControl
         _canvas.PointerReleased += OnPointerReleased;
         _canvas.PointerCaptureLost += (_, _) => CancelDrag();
         _canvas.DragOver += OnDragOver;
+        _canvas.DragLeave += (_, _) => HideDropHint();
         _canvas.Drop += OnDrop;
         _scroll.PointerWheelChanged += OnWheel;
         _scroll.SizeChanged += (_, _) => Rebuild();
@@ -116,6 +140,10 @@ public sealed class TimelineControl : UserControl
     public event EventHandler<TimeSpan>? PlayheadScrubbed;
     public event EventHandler<Guid?>? SelectionChanged;
     public event EventHandler<AssetDroppedEventArgs>? AssetDropped;
+    /// <summary>Ein Effekt-Symbol wurde auf einen Clip gezogen.</summary>
+    public event EventHandler<EffectDroppedEventArgs>? EffectDropped;
+    /// <summary>Liefert das Kontextmenü (Rechtsklick) für einen Clip, z. B. Effekte bearbeiten/entfernen.</summary>
+    public Func<TimelineClip, MenuFlyout?>? ClipMenuProvider { get; set; }
     /// <summary>Hinweis für den Nutzer, z. B. wenn eine Zielposition belegt ist.</summary>
     public event EventHandler<string>? EditRejected;
 
@@ -227,6 +255,8 @@ public sealed class TimelineControl : UserControl
                 DrawClip(clip);
         }
 
+        _dropHint.Visibility = Visibility.Collapsed;
+        _canvas.Children.Add(_dropHint);
         _playheadLine.Height = height;
         _canvas.Children.Add(_playheadLine);
         _canvas.Children.Add(_playheadHandle);
@@ -303,7 +333,10 @@ public sealed class TimelineControl : UserControl
             title.Children.Add(new FontIcon { Glyph = "", FontSize = 12 });
         title.Children.Add(new TextBlock { Text = asset.DisplayName, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         label.Children.Add(title);
-        label.Children.Add(new TextBlock { Text = Timecode.Format(clip.Duration, FrameRate), FontSize = 11, Opacity = 0.8 });
+        var info = Timecode.Format(clip.Duration, FrameRate);
+        if (clip.Effects.Count > 0)
+            info += "   " + string.Join(" ", clip.Effects.Select(e => ClipEffects.Badge(e.Kind)));
+        label.Children.Add(new TextBlock { Text = info, FontSize = 11, Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis });
 
         var border = new Border
         {
@@ -316,9 +349,53 @@ public sealed class TimelineControl : UserControl
             Child = BuildClipContent(clip, asset, label, Math.Max(2, X(clip.Duration))),
             IsHitTestVisible = false, // Treffertests rechnen wir selbst (Kanten-Griffe)
         };
-        ToolTipService.SetToolTip(border, $"{asset.DisplayName}\nQuelle {Timecode.Format(clip.SourceIn, FrameRate)} – {Timecode.Format(clip.SourceOut, FrameRate)}");
+        var tip = $"{asset.DisplayName}\nQuelle {Timecode.Format(clip.SourceIn, FrameRate)} – {Timecode.Format(clip.SourceOut, FrameRate)}";
+        if (clip.Effects.Count > 0)
+            tip += "\nEffekte: " + string.Join(", ", clip.Effects.Select(e => ClipEffects.Name(e.Kind)));
+        ToolTipService.SetToolTip(border, tip);
         Place(border, X(clip.Start), TrackY(clip.Track) + 2);
         _clipVisuals[clip.Id] = border;
+        DrawEffectRamps(clip);
+    }
+
+    /// <summary>
+    /// Blenden als Keile im Clip: Bildblenden über die ganze Höhe, Tonblenden im Wellenform-Bereich,
+    /// Überblendungen als hellere „Sanduhr“ am Clipanfang.
+    /// </summary>
+    private void DrawEffectRamps(TimelineClip clip)
+    {
+        double top = TrackY(clip.Track) + 2, bottom = top + TrackHeight - 4, waveTop = bottom - WaveHeight;
+        double x0 = X(clip.Start), x1 = X(clip.End);
+        var shade = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0));
+        var light = new SolidColorBrush(Color.FromArgb(110, 255, 255, 255));
+
+        void Wedge(double edge, double width, double y0, double y1, Brush fill)
+        {
+            if (width < 1) return;
+            var poly = new Polygon { Fill = fill, IsHitTestVisible = false };
+            poly.Points.Add(new Point(edge, y0));
+            poly.Points.Add(new Point(edge, y1));
+            poly.Points.Add(new Point(edge + width, y0));
+            _canvas.Children.Add(poly);
+        }
+
+        double W(ClipEffectKind k) => X(ClipEffects.DurationOf(clip, k));
+
+        Wedge(x0, W(ClipEffectKind.FadeIn), top, bottom, shade);
+        Wedge(x1, -W(ClipEffectKind.FadeOut), top, bottom, shade);
+        Wedge(x0, W(ClipEffectKind.AudioFadeIn), waveTop, bottom, shade);
+        Wedge(x1, -W(ClipEffectKind.AudioFadeOut), waveTop, bottom, shade);
+
+        double cw = W(ClipEffectKind.Crossfade);
+        if (cw >= 1)
+        {
+            var hourglass = new Polygon { Fill = light, IsHitTestVisible = false };
+            hourglass.Points.Add(new Point(x0, top));
+            hourglass.Points.Add(new Point(x0 + cw, bottom));
+            hourglass.Points.Add(new Point(x0, bottom));
+            hourglass.Points.Add(new Point(x0 + cw, top));
+            _canvas.Children.Add(hourglass);
+        }
     }
 
     /// <summary>Beschriftung oben, darunter die Wellenform der Tonspur (sofern vorhanden und berechnet).</summary>
@@ -387,6 +464,14 @@ public sealed class TimelineControl : UserControl
     {
         if (_timeline is null) return;
         var pt = e.GetCurrentPoint(_canvas);
+        if (pt.Properties.IsRightButtonPressed && pt.Position.Y >= RulerHeight && HitClip(pt.Position, out var menuClip, out _))
+        {
+            Select(menuClip.Id);
+            if (ClipMenuProvider?.Invoke(menuClip) is { } menu)
+                menu.ShowAt(_canvas, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = pt.Position });
+            e.Handled = true;
+            return;
+        }
         if (!pt.Properties.IsLeftButtonPressed) return;
         var p = pt.Position;
         Focus(FocusState.Pointer);
@@ -510,6 +595,23 @@ public sealed class TimelineControl : UserControl
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
+        if (DraggedEffect(e) is { } tool)
+        {
+            var p = e.GetPosition(_canvas);
+            if (EffectTarget(p) is { } target)
+            {
+                e.AcceptedOperation = DataPackageOperation.Copy;
+                e.DragUIOverride.Caption = EffectCaption(tool, target.Clip, target.AtHead);
+                ShowDropHint(target.Clip, ClipEffects.DependsOnSide(tool) ? target.AtHead : null);
+            }
+            else
+            {
+                e.AcceptedOperation = DataPackageOperation.None;
+                e.DragUIOverride.Caption = "Auf einen Clip in der Timeline ziehen";
+                HideDropHint();
+            }
+            return;
+        }
         if (e.DataView.Contains(StandardDataFormats.Text))
         {
             e.AcceptedOperation = DataPackageOperation.Copy;
@@ -524,8 +626,15 @@ public sealed class TimelineControl : UserControl
 
     private async void OnDrop(object sender, DragEventArgs e)
     {
+        HideDropHint();
         if (!e.DataView.Contains(StandardDataFormats.Text)) return;
         var p = e.GetPosition(_canvas);
+        if (DraggedEffect(e) is { } effect)
+        {
+            if (EffectTarget(p) is { } target)
+                EffectDropped?.Invoke(this, new EffectDroppedEventArgs(target.Clip.Id, effect, target.AtHead));
+            return;
+        }
         var deferral = e.GetDeferral();
         try
         {
@@ -538,6 +647,75 @@ public sealed class TimelineControl : UserControl
             deferral.Complete();
         }
     }
+
+    // ---------- Effekte ablegen ----------
+
+    /// <summary>
+    /// Wird vom Medienpool beim Start eines Effekt-Drags gesetzt und an dessen Ende gelöscht. Rückfallebene, falls
+    /// die Eigenschaft im DataPackage beim Ziel nicht ankommt.
+    /// </summary>
+    public EffectTool? PendingEffectDrag { get; set; }
+
+    private EffectTool? DraggedEffect(DragEventArgs e)
+    {
+        try
+        {
+            if (e.DataView.Properties.TryGetValue(EffectDragProperty, out var v) && v is string name
+                && Enum.TryParse<EffectTool>(name, out var tool))
+                return tool;
+        }
+        catch
+        {
+            // Eigenschaften nicht lesbar -> Rückfallebene
+        }
+        return e.DataView.Contains(StandardDataFormats.Text) ? PendingEffectDrag : null;
+    }
+
+    /// <summary>Clip unter dem Punkt (ganze Fläche, ohne Kantengriffe) und ob die vordere Hälfte getroffen ist.</summary>
+    private (TimelineClip Clip, bool AtHead)? EffectTarget(Point p)
+    {
+        if (_timeline is null || p.Y < RulerHeight) return null;
+        int track = TrackFromY(p.Y);
+        double y = TrackY(track);
+        if (p.Y < y || p.Y > y + TrackHeight) return null;
+        var t = T(p.X);
+        var clip = _timeline.GetClips(track).FirstOrDefault(c => c.Contains(t));
+        if (clip is null) return null;
+        return (clip, t < clip.Start + TimeSpan.FromTicks(clip.Duration.Ticks / 2));
+    }
+
+    private string EffectCaption(EffectTool tool, TimelineClip clip, bool atHead)
+    {
+        var asset = _timeline!.GetAsset(clip.AssetId);
+        bool video = ClipEffects.IsVideoTool(tool);
+        if (video && !asset.HasVideo) return "Videoeffekt: nur auf Clips mit Bild (V1/V2)";
+        if (!video && !asset.HasAudio) return "Toneffekt: dieser Clip hat keinen Ton";
+        return tool switch
+        {
+            EffectTool.Crossfade => atHead ? "Überblendung vom vorherigen Clip" : "Überblendung zum nächsten Clip",
+            EffectTool.FadeBlack => atHead ? "Aus Schwarz einblenden" : "Nach Schwarz abblenden",
+            EffectTool.AudioFade => atHead ? "Ton einblenden" : "Ton ausblenden",
+            _ => ClipEffects.ToolName(tool),
+        };
+    }
+
+    /// <summary>Markiert die Zielfläche: ganze Clip-Fläche oder die vordere/hintere Hälfte.</summary>
+    private void ShowDropHint(TimelineClip clip, bool? head)
+    {
+        double x0 = X(clip.Start), w = X(clip.Duration);
+        if (head is { } h)
+        {
+            w /= 2;
+            if (!h) x0 += w;
+        }
+        _dropHint.Width = Math.Max(2, w);
+        _dropHint.Height = TrackHeight - 4;
+        Canvas.SetLeft(_dropHint, x0);
+        Canvas.SetTop(_dropHint, TrackY(clip.Track) + 2);
+        _dropHint.Visibility = Visibility.Visible;
+    }
+
+    private void HideDropHint() => _dropHint.Visibility = Visibility.Collapsed;
 
     // ---------- Hilfen ----------
 

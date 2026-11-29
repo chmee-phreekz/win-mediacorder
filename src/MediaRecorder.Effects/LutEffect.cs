@@ -13,7 +13,8 @@ namespace MediaRecorder.Effects;
 /// <summary>
 /// Wendet eine 3D-LUT (.cube) im MediaCapture-Aufnahmepfad auf das Videosignal an (NV12, CPU, mehrkernig).
 /// Parameter über das PropertySet: Enabled (bool), LutPath (string), Version (int, bei jeder Änderung erhöhen).
-/// Rückmeldung: LutError (string, leer = ok).
+/// Rückmeldung: LutError (string, leer = ok). Optional LoadSynchronously (bool) für den Schnitt-Export.
+/// Wird auch im Schnitt an Clips mit dem Effekt „Farblook (LUT)“ gehängt.
 /// </summary>
 public sealed class LutEffect : IBasicVideoEffect
 {
@@ -25,6 +26,7 @@ public sealed class LutEffect : IBasicVideoEffect
     private CubeLut? _lut;
     private YuvMatrix _matrix = YuvMatrix.Bt709;
     private int _loadGeneration;
+    private bool _sync;
 
     public bool IsReadOnly => false;
     public MediaMemoryTypes SupportedMemoryTypes => MediaMemoryTypes.Cpu;
@@ -40,7 +42,11 @@ public sealed class LutEffect : IBasicVideoEffect
         if (matrix != _matrix || _tables is null)
         {
             _matrix = matrix;
-            if (_lut is not null) BuildTablesAsync(_lut);
+            if (_lut is not null)
+            {
+                if (_sync) { try { _tables = new Nv12LutTables(_lut, _matrix); } catch (Exception ex) { SetError(ex.Message); } }
+                else BuildTablesAsync(_lut);
+            }
         }
     }
 
@@ -116,7 +122,10 @@ public sealed class LutEffect : IBasicVideoEffect
         if (!string.Equals(path, _requestedPath, StringComparison.OrdinalIgnoreCase))
         {
             _requestedPath = path;
-            LoadAsync(path);
+            // Im Schnitt-Export darf kein Frame ohne Look durchrutschen: dort wird sofort geladen.
+            _sync = p.TryGetValue("LoadSynchronously", out var sync) && sync is bool s && s;
+            if (_sync) LoadNow(path);
+            else LoadAsync(path);
         }
     }
 
@@ -148,6 +157,23 @@ public sealed class LutEffect : IBasicVideoEffect
                 if (gen == _loadGeneration) { _tables = null; SetError(ex.Message); }
             }
         });
+    }
+
+    private void LoadNow(string? path)
+    {
+        int gen = ++_loadGeneration;
+        if (string.IsNullOrEmpty(path)) { _lut = null; _tables = null; SetError(""); return; }
+        try
+        {
+            var lut = CubeLut.Load(path);
+            _lut = lut;
+            _tables = new Nv12LutTables(lut, _matrix);
+            SetError("");
+        }
+        catch (Exception ex)
+        {
+            if (gen == _loadGeneration) { _tables = null; SetError(ex.Message); }
+        }
     }
 
     private void BuildTablesAsync(CubeLut lut)

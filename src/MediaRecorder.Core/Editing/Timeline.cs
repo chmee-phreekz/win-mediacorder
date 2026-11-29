@@ -247,8 +247,9 @@ public sealed class Timeline
             foreach (var c in targets)
             {
                 var cut = c.ToSourceTime(at);
-                var right = c with { Id = Guid.NewGuid(), Start = at, SourceIn = cut };
-                Replace(c with { SourceOut = cut });
+                // Blenden bleiben an ihrer Kante: Einblendungen links, Ausblendungen rechts.
+                var right = (c with { Id = Guid.NewGuid(), Start = at, SourceIn = cut }).WithoutHeadEffects();
+                Replace((c with { SourceOut = cut }).WithoutTailEffects());
                 Insert(right);
                 created.Add(right.Id);
             }
@@ -298,17 +299,18 @@ public sealed class Timeline
                     }
                     else
                     {
+                        // Die Kante, an der eine Blende saß, wird weggeschnitten -> diese Blende entfällt.
                         if (c.Start < start)
-                            result.Add(c with { SourceOut = c.ToSourceTime(start) });
+                            result.Add((c with { SourceOut = c.ToSourceTime(start) }).WithoutTailEffects());
                         if (c.End > end)
                         {
                             bool keepId = c.Start >= start; // linker Teil fällt weg -> Id bleibt am rechten Teil
-                            result.Add(c with
+                            result.Add((c with
                             {
                                 Id = keepId ? c.Id : Guid.NewGuid(),
                                 Start = ripple ? start : end,
                                 SourceIn = c.ToSourceTime(end),
-                            });
+                            }).WithoutHeadEffects());
                         }
                     }
                 }
@@ -355,6 +357,97 @@ public sealed class Timeline
         var c = Require(clipId);
         if (c.AudioMuted == muted) return false;
         Mutate(() => Replace(c with { AudioMuted = muted }));
+        return true;
+    }
+
+    // ---------- Effekte ----------
+
+    /// <summary>Zwei Clips gelten als direkt aneinander anschließend, wenn die Lücke höchstens so groß ist.</summary>
+    public static readonly TimeSpan AdjacencyTolerance = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Clip derselben Spur, der direkt vor <paramref name="clip"/> endet (Quelle einer Überblendung).</summary>
+    public TimelineClip? PreviousAdjacent(TimelineClip clip) =>
+        GetClips(clip.Track).LastOrDefault(o => o.Id != clip.Id && o.End <= clip.Start + AdjacencyTolerance
+                                               && clip.Start - o.End <= AdjacencyTolerance);
+
+    /// <summary>Clip derselben Spur, der direkt nach <paramref name="clip"/> beginnt.</summary>
+    public TimelineClip? NextAdjacent(TimelineClip clip) =>
+        GetClips(clip.Track).FirstOrDefault(o => o.Id != clip.Id && o.Start >= clip.End - AdjacencyTolerance
+                                                && o.Start - clip.End <= AdjacencyTolerance);
+
+    /// <summary>
+    /// Übersetzt ein abgelegtes Effekt-Symbol in Zielclip und Effektart. <paramref name="atHead"/> = in der vorderen
+    /// Clip-Hälfte abgelegt. Eine Überblendung in der hinteren Hälfte gilt dem Übergang zum nächsten Clip und
+    /// landet deshalb an dessen Anfang. Wirft <see cref="InvalidOperationException"/> mit verständlichem Text,
+    /// wenn der Effekt hier nicht passt.
+    /// </summary>
+    public (Guid ClipId, ClipEffectKind Kind) ResolveTool(Guid clipId, EffectTool tool, bool atHead)
+    {
+        var clip = Require(clipId);
+        var asset = GetAsset(clip.AssetId);
+        bool video = ClipEffects.IsVideoTool(tool);
+        if (video && !asset.HasVideo)
+            throw new InvalidOperationException($"{ClipEffects.ToolName(tool)} ist ein Videoeffekt, „{asset.DisplayName}“ hat kein Bild.");
+        if (!video && !asset.HasAudio)
+            throw new InvalidOperationException($"{ClipEffects.ToolName(tool)} ist ein Toneffekt, „{asset.DisplayName}“ hat keinen Ton.");
+
+        switch (tool)
+        {
+            case EffectTool.Crossfade when atHead:
+                return (clip.Id, ClipEffectKind.Crossfade);
+            case EffectTool.Crossfade:
+                var next = NextAdjacent(clip)
+                    ?? throw new InvalidOperationException("Hinter diesem Clip schließt auf derselben Spur kein Clip direkt an. Die Überblendung vorne auf einen Clip ziehen, um vom vorherigen Clip (oder von der Spur darunter) überzublenden.");
+                return (next.Id, ClipEffectKind.Crossfade);
+            case EffectTool.FadeBlack:
+                return (clip.Id, atHead ? ClipEffectKind.FadeIn : ClipEffectKind.FadeOut);
+            case EffectTool.ColorLut:
+                return (clip.Id, ClipEffectKind.ColorLut);
+            case EffectTool.AudioOptimize:
+                return (clip.Id, ClipEffectKind.AudioOptimize);
+            case EffectTool.AudioVoice:
+                return (clip.Id, ClipEffectKind.AudioVoice);
+            case EffectTool.AudioFade:
+                return (clip.Id, atHead ? ClipEffectKind.AudioFadeIn : ClipEffectKind.AudioFadeOut);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(tool));
+        }
+    }
+
+    /// <summary>Setzt (oder ersetzt) einen Effekt am Clip. Ein rückgängig machbarer Schritt.</summary>
+    public TimelineClip SetEffect(Guid clipId, ClipEffect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var clip = Require(clipId);
+        var asset = GetAsset(clip.AssetId);
+        if (effect.IsVideo ? !asset.HasVideo : !asset.HasAudio)
+            throw new InvalidOperationException($"{ClipEffects.Name(effect.Kind)} passt nicht zu „{asset.DisplayName}“.");
+        if (effect.Kind == ClipEffectKind.ColorLut && string.IsNullOrWhiteSpace(effect.LutPath))
+            throw new InvalidOperationException("Für den Farblook fehlt die LUT-Datei (.cube).");
+        if (effect.HasDuration)
+            effect = effect with { Duration = Clamp(effect.Duration, ClipEffect.MinDuration, ClipEffect.MaxDuration) };
+        else
+            effect = effect with { Duration = TimeSpan.Zero };
+
+        var updated = clip.WithEffect(effect);
+        if (clip.GetEffect(effect.Kind) == effect) return clip;
+        Mutate(() => Replace(updated));
+        return updated;
+    }
+
+    public bool RemoveEffect(Guid clipId, ClipEffectKind kind)
+    {
+        var clip = Require(clipId);
+        if (!clip.HasEffect(kind)) return false;
+        Mutate(() => Replace(clip.WithoutEffect(kind)));
+        return true;
+    }
+
+    public bool ClearEffects(Guid clipId)
+    {
+        var clip = Require(clipId);
+        if (clip.Effects.Count == 0) return false;
+        Mutate(() => Replace(clip with { Effects = [] }));
         return true;
     }
 
