@@ -5,7 +5,6 @@ using MediaRecorder.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
-using Windows.Storage.Pickers;
 
 namespace MediaRecorder.App.Views;
 
@@ -119,16 +118,9 @@ public sealed partial class RecordPage : Page
 
     private async System.Threading.Tasks.Task PickFolderAsync()
     {
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.VideosLibrary };
-        picker.FileTypeFilter.Add("*");
-
-        // Unpackaged WinUI 3: Picker muss mit dem Fensterhandle verknüpft werden.
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-
-        var folder = await picker.PickSingleFolderAsync();
+        var folder = await FilePickers.PickFolderAsync();
         if (folder is not null)
-            ViewModel.SetOutputFolder(folder.Path);
+            ViewModel.SetOutputFolder(folder);
     }
 
     /// <summary>x:Bind-Funktion: MediaPlayer-Vorschau ausblenden, solange die LUT-Vorschau läuft.</summary>
@@ -162,13 +154,9 @@ public sealed partial class RecordPage : Page
     {
         try
         {
-            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-            picker.FileTypeFilter.Add(".cube");
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-            var file = await picker.PickSingleFileAsync();
+            var file = await FilePickers.PickFileAsync([".cube"]);
             if (file is not null)
-                await ViewModel.SetLutFileAsync(file.Path);
+                await ViewModel.SetLutFileAsync(file);
         }
         catch (Exception ex)
         {
