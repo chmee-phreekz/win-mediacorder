@@ -234,7 +234,7 @@ public sealed partial class EditPage : Page
         var menu = new MenuFlyout();
         if (clip.Effects.Count == 0)
         {
-            menu.Items.Add(new MenuFlyoutItem { Text = "Keine Effekte. Symbole unter „Medien“ auf den Clip ziehen.", IsEnabled = false });
+            menu.Items.Add(new MenuFlyoutItem { Text = "Keine Effekte. Symbole links neben der Timeline auf den Clip ziehen.", IsEnabled = false });
             return menu;
         }
 

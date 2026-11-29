@@ -1,7 +1,7 @@
 namespace MediaRecorder.Core.Editing;
 
 /// <summary>
-/// Die sechs Effekt-Symbole unter dem Medienpool. Ein Werkzeug wird beim Ablegen auf einen Clip zu einem
+/// Die sechs Effekt-Symbole links neben der Timeline. Ein Werkzeug wird beim Ablegen auf einen Clip zu einem
 /// konkreten <see cref="ClipEffectKind"/> (z. B. Schwarzblende vorne = <see cref="ClipEffectKind.FadeIn"/>).
 /// </summary>
 public enum EffectTool
