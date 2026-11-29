@@ -18,7 +18,8 @@ namespace MediaRecorder.App.Services.Editing;
 ///   Damit ist das Koordinatensystem der Komposition immer genau die Ausgabegröße.
 /// - V1 und V2 -> je eine MediaOverlayLayer (V2 darüber). Jedes Overlay bekommt per AspectFit das größte
 ///   unverzerrte Rechteck in diesem Koordinatensystem.
-/// - Reine Audiodateien (beide Spuren) -> BackgroundAudioTracks mit passender Verzögerung.
+/// - Audiospur A1 (reine Audiodateien) -> je Clip ein BackgroundAudioTrack mit passender Verzögerung,
+///   gemischt mit dem Ton der Videoclips auf V1/V2.
 ///
 /// Warum nicht V1 direkt als MediaComposition.Clips: Die Komposition übernimmt dann Größe und
 /// Seitenverhältnis des ersten Clips als Bezugsraum für Overlay-Positionen. Bei Clips mit anderem Format
@@ -47,11 +48,7 @@ public sealed class CompositionBuilder
             foreach (var c in timeline.GetClips(track))
             {
                 var asset = timeline.GetAsset(c.AssetId);
-                if (asset.Kind == MediaKind.Audio)
-                {
-                    composition.BackgroundAudioTracks.Add(await CreateAudioAsync(asset, c));
-                    continue;
-                }
+                if (asset.Kind == MediaKind.Audio) continue; // gehört auf A1, siehe unten
 
                 var r = Geometry.AspectFitPixels(asset.Width, asset.Height, width, height);
                 layer.Overlays.Add(new MediaOverlay(await CreateVideoClipAsync(asset, c))
@@ -64,6 +61,13 @@ public sealed class CompositionBuilder
             }
             if (layer.Overlays.Count > 0)
                 composition.OverlayLayers.Add(layer);
+        }
+
+        foreach (var c in timeline.GetClips(Timeline.AudioTrack))
+        {
+            var asset = timeline.GetAsset(c.AssetId);
+            if (asset.Kind == MediaKind.Audio)
+                composition.BackgroundAudioTracks.Add(await CreateAudioAsync(asset, c));
         }
 
         return composition;

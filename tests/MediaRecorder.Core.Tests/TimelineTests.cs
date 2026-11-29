@@ -106,6 +106,104 @@ public class TimelineTests
         Assert.Equal(S(7), tl.Duration);
     }
 
+    // ---------- Audiospur A1 ----------
+
+    private static MediaAsset AddAudio(Timeline tl, double seconds = 6)
+    {
+        var m = new MediaAsset { Path = @"C:\musik.mp3", Kind = MediaKind.Audio, Duration = S(seconds), HasAudio = true };
+        tl.RegisterAsset(m);
+        return m;
+    }
+
+    [Fact]
+    public void AddClip_Audio_AlwaysLandsOnAudioTrack()
+    {
+        var (tl, _, _) = Setup();
+        var m = AddAudio(tl);
+        var c1 = tl.AddClip(m.Id, Timeline.MainTrack);
+        var c2 = tl.AddClip(m.Id, Timeline.OverlayTrack, S(1)); // belegt -> rückt hinter c1
+        Assert.Equal(Timeline.AudioTrack, c1.Track);
+        Assert.Equal(Timeline.AudioTrack, c2.Track);
+        Assert.Equal(S(6), c2.Start);
+        Assert.Empty(tl.GetClips(Timeline.MainTrack));
+        Assert.Empty(tl.GetClips(Timeline.OverlayTrack));
+    }
+
+    [Fact]
+    public void AddClip_VideoOnAudioTrack_GoesToMainTrack()
+    {
+        var (tl, a, _) = Setup();
+        var c = tl.AddClip(a.Id, Timeline.AudioTrack);
+        Assert.Equal(Timeline.MainTrack, c.Track);
+        Assert.Empty(tl.GetClips(Timeline.AudioTrack));
+    }
+
+    [Fact]
+    public void AudioTrack_IsIndependentOfVideoTracks()
+    {
+        var (tl, a, _) = Setup();
+        var m = AddAudio(tl);
+        tl.AddClip(a.Id, Timeline.MainTrack);               // V1 0-10
+        var music = tl.AddClip(m.Id, Timeline.AudioTrack, S(2)); // A1 2-8, darf unter V1 liegen
+        Assert.Equal(S(2), music.Start);
+        Assert.Equal(S(10), tl.Duration);
+    }
+
+    [Fact]
+    public void MoveClip_RejectsWrongTrackKind()
+    {
+        var (tl, a, _) = Setup();
+        var m = AddAudio(tl);
+        var video = tl.AddClip(a.Id, Timeline.MainTrack);
+        var music = tl.AddClip(m.Id, Timeline.AudioTrack);
+
+        Assert.False(tl.CanMoveTo(music.Id, Timeline.MainTrack, S(20)));
+        Assert.False(tl.MoveClip(music.Id, Timeline.OverlayTrack, S(20)));
+        Assert.False(tl.MoveClip(video.Id, Timeline.AudioTrack, S(20)));
+        Assert.True(tl.MoveClip(music.Id, Timeline.AudioTrack, S(3)));
+        Assert.Equal(S(3), tl.Find(music.Id)!.Start);
+    }
+
+    [Fact]
+    public void Split_WithoutSelection_AlsoSplitsAudioTrack()
+    {
+        var (tl, a, _) = Setup();
+        var m = AddAudio(tl);
+        tl.AddClip(a.Id, Timeline.MainTrack);
+        tl.AddClip(m.Id, Timeline.AudioTrack);
+        Assert.Equal(2, tl.Split(S(3)).Count);
+        Assert.Equal(2, tl.GetClips(Timeline.AudioTrack).Count);
+    }
+
+    [Fact]
+    public void CutRange_Ripple_KeepsAudioTrackInSync()
+    {
+        var (tl, a, _) = Setup();
+        var m = AddAudio(tl);
+        tl.AddClip(a.Id, Timeline.MainTrack);               // V1 0-10
+        tl.AddClip(m.Id, Timeline.AudioTrack, S(4));        // A1 4-10
+
+        Assert.True(tl.CutRange(S(2), S(5)));
+
+        var a1 = Assert.Single(tl.GetClips(Timeline.AudioTrack));
+        Assert.Equal(S(2), a1.Start);    // linker Teil 4-5 weggeschnitten, Rest rückt nach
+        Assert.Equal(S(1), a1.SourceIn);
+        Assert.Equal(S(7), a1.End);
+        Assert.Equal(S(7), tl.Duration);
+    }
+
+    [Fact]
+    public void Undo_RestoresAudioTrack()
+    {
+        var (tl, _, _) = Setup();
+        var m = AddAudio(tl);
+        tl.AddClip(m.Id, Timeline.AudioTrack);
+        Assert.True(tl.Undo());
+        Assert.Empty(tl.GetClips(Timeline.AudioTrack));
+        Assert.True(tl.Redo());
+        Assert.Single(tl.GetClips(Timeline.AudioTrack));
+    }
+
     [Fact]
     public void CutRange_NoRipple_LeavesGap()
     {

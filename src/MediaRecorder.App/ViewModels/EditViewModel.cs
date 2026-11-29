@@ -256,8 +256,20 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
 
     [RelayCommand] private void AddToMainTrack() => AddSelectedAsset(Timeline.MainTrack, null);
     [RelayCommand] private void AddToOverlayTrack() => AddSelectedAsset(Timeline.OverlayTrack, Playhead);
+    [RelayCommand] private void AddToAudioTrack() => AddSelectedAsset(Timeline.AudioTrack, Playhead);
 
-    /// <summary>V1: ans Spurende anhängen. V2: am Abspielkopf einfügen (bzw. nächste freie Stelle).</summary>
+    /// <summary>Doppelklick im Medienpool: ans Ende der passenden Spur (Audio -> A1, sonst V1).</summary>
+    [RelayCommand]
+    private void AddToDefaultTrack()
+    {
+        if (SelectedAsset is { } item)
+            AddAsset(item.Asset.Id, Timeline.TrackFor(item.Asset.Kind, Timeline.MainTrack), null);
+    }
+
+    /// <summary>
+    /// V1: ans Spurende anhängen. V2 und A1: am Abspielkopf einfügen (bzw. nächste freie Stelle).
+    /// Audio landet immer auf A1, Video/Bild nie (das Modell leitet um, hier gibt es dazu einen Hinweis).
+    /// </summary>
     public void AddAsset(Guid assetId, int track, TimeSpan? at)
     {
         try
@@ -271,6 +283,10 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
             }
             var clip = Timeline.AddClip(assetId, track, at);
             SelectedClipId = clip.Id;
+            if (clip.Track != track)
+                InfoMessage = clip.Track == Timeline.AudioTrack
+                    ? $"„{asset.DisplayName}“ ist reines Audio und liegt auf der Audiospur A1."
+                    : $"A1 nimmt nur Audio auf, „{asset.DisplayName}“ liegt deshalb auf V1.";
         }
         catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException)
         {
@@ -315,7 +331,7 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         OutPoint = null;
     }
 
-    /// <summary>Schneidet den In/Out-Bereich auf beiden Spuren heraus und schließt die Lücke.</summary>
+    /// <summary>Schneidet den In/Out-Bereich auf allen Spuren heraus und schließt die Lücke.</summary>
     [RelayCommand]
     private void CutRange()
     {
