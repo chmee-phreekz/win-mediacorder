@@ -292,7 +292,12 @@
                     <!-- Vorschau: Uniform = korrektes Seitenverhältnis, größtmöglich in der verfügbaren Fläche -->
                     <Grid x:Name="PreviewHost" Background="#FF0B0B0C" CornerRadius="8,8,0,0" SizeChanged="PreviewHost_SizeChanged">
                         <Border x:Name="PreviewFrame" Background="Black" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <MediaPlayerElement x:Name="Preview" Stretch="Uniform" AreTransportControlsEnabled="False" />
+                            <Grid>
+                                <MediaPlayerElement x:Name="Preview" Stretch="Uniform" AreTransportControlsEnabled="False" />
+                                <!-- Stillstand/Scrubben: bildgenaues Einzelbild der Komposition über dem Player -->
+                                <Image Source="{x:Bind ViewModel.ScrubFrame, Mode=OneWay}" Stretch="Uniform"
+                                       Visibility="{x:Bind ViewModel.ShowScrubFrame, Mode=OneWay}" />
+                            </Grid>
                         </Border>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8"
                                     Visibility="{x:Bind ViewModel.ShowEmptyHint, Mode=OneWay}">

@@ -53,6 +53,7 @@ Technik: `Core/Editing/ClipEffect.cs` (Modell), `Core/Effects` (Zeitbezug, Blend
   - V1 und V2 → je eine `MediaOverlayLayer` (V2 darüber), jedes Overlay per AspectFit seitenrichtig und größtmöglich
   - Audiospur A1 → je Clip ein `BackgroundAudioTrack` mit Verzögerung und Trimmung
 - `PreviewController`: erzeugt nach Änderungen (250 ms entprellt) einen neuen Vorschau-Stream, behält Position und Wiedergabe bei. Vorschau max. 1280 px Kantenlänge.
+- Scrubben/Stillstand (ab Agora 1.56): Der Player wird im Stillstand nicht bewegt. Die Vorschau zeigt das bildgenaue Einzelbild der Komposition (`MediaComposition.GetThumbnailAsync`) über dem Player; es läuft immer nur ein Auftrag, Zwischenpositionen werden übersprungen. Während der Wiedergabe werden Sprünge über `SeekCompleted` zusammengefasst. Beim Start springt der Player einmal an die Abspielposition. Ein Fehler im Vorschau-Stream (z. B. Dekodierfehler) löst einmal einen automatischen Neuaufbau aus, erst ein zweiter wird gemeldet.
 - `ExportService`: `RenderToFileAsync` mit Profil aus `EncodingProfileFactory`. Er schreibt erst in `name.exporting.mp4` und benennt die Datei erst nach Erfolg um. Ein Abbruch hinterlässt also keine kaputte Zieldatei.
 - `Controls/TimelineControl.cs`: gezeichnete Timeline mit drei Spuren (V2 oben, V1, A1 unten), Wellenform der Tonspur im unteren Teil jedes Clips.
 - `WaveformService` + `Core/Editing/Waveform.cs`: Hüllkurve (100 Werte/s) im Hintergrund nach dem Import.
