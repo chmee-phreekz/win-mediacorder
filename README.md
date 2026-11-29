@@ -1,14 +1,16 @@
 # MediaRecorder für Windows
 
+**Aktuelle Version: Agora 1.59**
+
 WinUI-3-Anwendung (C#, Dark Mode) zum Aufnehmen und einfachen Schneiden von Video.
 
 - **Aufnahme:** wählbarer Video-Input (USB, Webcam, Grabber) und Audio-Input (Soundkarte, USB), Codec und Bitrate einstellbar. Basis: Windows `MediaCapture` (Media Foundation).
-- **Schnitt:** 2-Spur-Timeline mit Vorschau, Teilen/Ausschneiden, Import in korrektem Seitenverhältnis, Export mit Codec-Einstellungen. Basis: WinRT `MediaComposition`.
+- **Schnitt:** Timeline mit V1, V2 und Audiospur A1, Effekte per Drag-and-drop (Blenden, LUT, Tonoptimierung), mit Vorschau, Teilen/Ausschneiden, Import in korrektem Seitenverhältnis, Export mit Codec-Einstellungen. Basis: WinRT `MediaComposition`.
 
 ## Aufbau
 
 - `src/MediaRecorder.App` – WinUI-3-Oberfläche (Windows App SDK, als MSIX-Paket)
-- `src/MediaRecorder.Effects` – Kompressor und LUT als Media-Foundation-Effekte (WinRT-Komponente, registriert in `Package.appxmanifest`)
+- `src/MediaRecorder.Effects` – Kompressor, LUT und Clip-Effekte des Schnitts als Media-Foundation-Effekte (WinRT-Komponente, registriert in `Package.appxmanifest`)
 - `src/MediaRecorder.Core` – plattformunabhängige Logik (net8.0)
 - `tests/MediaRecorder.Core.Tests` – xUnit-Tests für Core
 - `docs/` – Beschreibung der Aufnahme- und Schnittseite
@@ -24,5 +26,5 @@ Tests: `dotnet test tests/MediaRecorder.Core.Tests`
 
 ## Version
 
-Zentral in `Version.props`: Hauptversion als Buchstabe mit Namen (A = Agora), Subversion bei jedem Push um 0.01 erhöhen (auch `Identity Version` in `Package.appxmanifest`).
-Angezeigt in der Titelleiste, z.B. „Media Recorder · Agora 1.50“.
+Zentral in `Version.props`: Hauptversion als Buchstabe mit Namen (A = Agora), Subversion bei jedem Push um 0.01 erhöhen. Mitziehen: `Identity Version` in `Package.appxmanifest` (1.59 → 1.59.0.0) und „Aktuelle Version“ oben in dieser README.
+Angezeigt in der Titelleiste, z.B. „Media Recorder · Agora 1.59“.
