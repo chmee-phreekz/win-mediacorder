@@ -76,6 +76,8 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
     private readonly DispatcherQueueTimer _positionTimer;
     private CancellationTokenSource? _exportCts;
     private bool _formatChosenByUser;
+    private bool _previewRetried;
+    private int _frameSeq;
 
     public EditViewModel(DispatcherQueue dispatcher)
     {
@@ -95,9 +97,17 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         _preview.Player.PlaybackSession.PlaybackStateChanged += (s, _) =>
             _dispatcher.TryEnqueue(() => OnPlaybackStateChanged(s.PlaybackState));
         _preview.Player.MediaFailed += (_, e) =>
-            _dispatcher.TryEnqueue(() => ErrorMessage = $"Vorschau-Fehler: {e.ErrorMessage}");
+            _dispatcher.TryEnqueue(() => OnPreviewFailed(e.ErrorMessage));
         _preview.PreviewFailed += (_, msg) =>
             _dispatcher.TryEnqueue(() => ErrorMessage = $"Vorschau-Fehler: {msg}");
+        _preview.Opened += (_, _) => _dispatcher.TryEnqueue(() => _previewRetried = false);
+        _preview.FrameRendered += async (_, f) => await ShowFrameAsync(f);
+        _preview.FrameFailed += (_, t) =>
+        {
+            // Einzelbild ging nicht: auf den Player zurückfallen, der dann selbst springt.
+            ScrubFrame = null;
+            _preview.Seek(t);
+        };
 
         _waveforms.WaveformReady += (_, _) => _dispatcher.TryEnqueue(() => WaveformsChanged?.Invoke(this, EventArgs.Empty));
 
@@ -114,7 +124,16 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private TimeSpan _playhead;
     [ObservableProperty] private TimeSpan? _inPoint;
     [ObservableProperty] private TimeSpan? _outPoint;
-    [ObservableProperty] private bool _isPlaying;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowScrubFrame))]
+    private bool _isPlaying;
+
+    /// <summary>Einzelbild an der Abspielposition, angezeigt im Stillstand über dem Player (siehe PreviewController).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowScrubFrame))]
+    private BitmapImage? _scrubFrame;
+
+    public bool ShowScrubFrame => ScrubFrame is not null && !IsPlaying;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private string? _errorMessage;
     [ObservableProperty] private string? _infoMessage;
@@ -371,7 +390,7 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         else
         {
             if (Playhead >= Timeline.Duration) Seek(TimeSpan.Zero);
-            _preview.Play();
+            _preview.Play(Playhead);
         }
     }
 
@@ -387,12 +406,48 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         if (t < TimeSpan.Zero) t = TimeSpan.Zero;
         if (t > Timeline.Duration) t = Timeline.Duration;
         Playhead = t;
-        _preview.Seek(t);
+        // Während der Wiedergabe springt der Player (zusammengefasst). Im Stillstand zeigt die Vorschau
+        // das gerenderte Einzelbild; der Player springt erst beim nächsten Start.
+        if (_preview.IsPlaying) _preview.Seek(t);
+        else _preview.RequestFrame(t);
+    }
+
+    private async Task ShowFrameAsync(PreviewStill frame)
+    {
+        using var image = frame.Image;
+        int seq = ++_frameSeq;
+        if (IsPlaying) return;
+        try
+        {
+            var bitmap = new BitmapImage();
+            await bitmap.SetSourceAsync(image);
+            // Nur das zuletzt angeforderte Bild zeigen, falls ein älteres später fertig dekodiert wurde.
+            if (!IsPlaying && seq == _frameSeq) ScrubFrame = bitmap;
+        }
+        catch (Exception)
+        {
+            ScrubFrame = null;
+            _preview.Seek(frame.Position);
+        }
+    }
+
+    private void OnPreviewFailed(string message)
+    {
+        // Ein Dekodierfehler im Vorschau-Stream ist oft vorübergehend (z. B. nach vielen Sprüngen).
+        // Einmal neu aufbauen, erst bei einem zweiten Fehler melden.
+        if (!_previewRetried && !Timeline.IsEmpty)
+        {
+            _previewRetried = true;
+            SchedulePreviewRefresh();
+            return;
+        }
+        ErrorMessage = $"Vorschau-Fehler: {message}";
     }
 
     private void OnPlaybackStateChanged(MediaPlaybackState state)
     {
         IsPlaying = state == MediaPlaybackState.Playing;
+        if (IsPlaying) ScrubFrame = null;
         if (IsPlaying) _positionTimer.Start();
         else _positionTimer.Stop();
     }
@@ -476,6 +531,8 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
             double scale = Math.Min(1.0, 1280.0 / Math.Max(Format.Width, Format.Height));
             int w = Even(Format.Width * scale), h = Even(Format.Height * scale);
             await _preview.RefreshAsync(Timeline, w, h, Playhead);
+            if (Timeline.IsEmpty) ScrubFrame = null;
+            else if (!_preview.IsPlaying) _preview.RequestFrame(Playhead);
         }
         catch (Exception ex)
         {
