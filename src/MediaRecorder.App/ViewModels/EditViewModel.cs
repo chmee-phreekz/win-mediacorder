@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaRecorder.App.Services.Editing;
 using MediaRecorder.Core.Editing;
+using MediaRecorder.Core.Effects;
 using MediaRecorder.Core.Encoding;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -99,7 +100,14 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         _preview.PreviewFailed += (_, msg) =>
             _dispatcher.TryEnqueue(() => ErrorMessage = $"Vorschau-Fehler: {msg}");
 
-        _waveforms.WaveformReady += (_, _) => _dispatcher.TryEnqueue(() => WaveformsChanged?.Invoke(this, EventArgs.Empty));
+        _waveforms.WaveformReady += (_, id) => _dispatcher.TryEnqueue(() =>
+        {
+            WaveformsChanged?.Invoke(this, EventArgs.Empty);
+            // Normalisierung wartet auf den Pegel aus der Wellenform.
+            if (Timeline.AllClips.Any(c => c.AssetId == id && EffectPlanner.NeedsPeak(c)))
+                SchedulePreviewRefresh();
+        });
+        _preview.Builder.PeakProvider = PeakFor;
 
         _format = ProjectFormat.All[0];
     }
@@ -361,6 +369,70 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand(CanExecute = nameof(CanUndo))] private void Undo() => Timeline.Undo();
     [RelayCommand(CanExecute = nameof(CanRedo))] private void Redo() => Timeline.Redo();
 
+    // ---------- Effekte ----------
+
+    /// <summary>
+    /// Effekt-Symbol wurde auf einen Clip gezogen. <paramref name="atHead"/> = vordere Clip-Hälfte (Einblendung bzw.
+    /// Überblendung vom vorherigen Clip), sonst hintere (Ausblendung bzw. Überblendung zum nächsten Clip).
+    /// </summary>
+    public void ApplyEffectTool(Guid clipId, EffectTool tool, bool atHead, string? lutPath = null)
+    {
+        try
+        {
+            var (targetId, kind) = Timeline.ResolveTool(clipId, tool, atHead);
+            var clip = Timeline.SetEffect(targetId, new ClipEffect { Kind = kind, LutPath = lutPath });
+            SelectedClipId = clip.Id;
+            var asset = Timeline.GetAsset(clip.AssetId);
+
+            var hints = new List<string> { $"{ClipEffects.Name(kind)} auf „{asset.DisplayName}“." };
+            if (ClipEffects.HasDuration(kind))
+                hints.Add($"Dauer {ClipEffects.DurationOf(clip, kind).TotalSeconds:0.#} s, änderbar per Rechtsklick auf den Clip.");
+            if (kind == ClipEffectKind.Crossfade)
+                hints.Add(CrossfadeHint(clip));
+            if (EffectPlanner.NeedsPeak(clip) && _waveforms.Get(clip.AssetId) is null)
+                hints.Add("Der Pegel wird noch ermittelt, die Normalisierung greift gleich.");
+            InfoMessage = string.Join(" ", hints.Where(h => h.Length > 0));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException)
+        {
+            InfoMessage = ex.Message;
+        }
+    }
+
+    private string CrossfadeHint(TimelineClip clip)
+    {
+        if (Timeline.PreviousAdjacent(clip) is not { } prev)
+            return clip.Track == Timeline.OverlayTrack
+                ? "Davor liegt kein Clip auf V2, deshalb wird über das Bild von V1 eingeblendet."
+                : "Davor liegt kein Clip, deshalb wird aus Schwarz eingeblendet.";
+        var prevAsset = Timeline.GetAsset(prev.AssetId);
+        var wanted = ClipEffects.DurationOf(clip, ClipEffectKind.Crossfade);
+        var handle = CompositionBuilder.TailLength(prevAsset, prev, wanted);
+        if (handle >= wanted) return "";
+        return handle <= TimeSpan.Zero
+            ? $"„{prevAsset.DisplayName}“ hat hinter dem Schnitt kein Material mehr. Für eine echte Überblendung das Ende des vorherigen Clips etwas kürzen."
+            : $"„{prevAsset.DisplayName}“ hat hinter dem Schnitt nur {handle.TotalSeconds:0.0#} s Material, der Rest der Überblendung kommt aus Schwarz.";
+    }
+
+    public void RemoveEffect(Guid clipId, ClipEffectKind kind)
+    {
+        if (Timeline.Find(clipId) is not null) Timeline.RemoveEffect(clipId, kind);
+    }
+
+    public void ClearEffects(Guid clipId)
+    {
+        if (Timeline.Find(clipId) is not null) Timeline.ClearEffects(clipId);
+    }
+
+    public void SetEffectDuration(Guid clipId, ClipEffectKind kind, TimeSpan duration)
+    {
+        if (Timeline.Find(clipId)?.GetEffect(kind) is { } e)
+            Timeline.SetEffect(clipId, e with { Duration = duration });
+    }
+
+    /// <summary>Spitzenpegel des genutzten Quellbereichs aus der Wellenform (für „Ton/Sprache optimieren“).</summary>
+    private double? PeakFor(TimelineClip clip) => _waveforms.Get(clip.AssetId)?.MaxIn(clip.SourceIn, clip.SourceOut);
+
     // ---------- Wiedergabe ----------
 
     [RelayCommand]
@@ -426,7 +498,10 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         try
         {
             var progress = new Progress<double>(p => ExportProgress = p); // Progress<T> meldet auf dem UI-Thread
-            await _export.ExportAsync(Timeline, settings, targetPath, progress, _exportCts.Token);
+            // Normalisieren braucht den Pegel: fehlende Wellenformen vor dem Export fertig berechnen.
+            foreach (var assetId in Timeline.AllClips.Where(EffectPlanner.NeedsPeak).Select(c => c.AssetId).Distinct().ToList())
+                await _waveforms.LoadAsync(Timeline.GetAsset(assetId));
+            await _export.ExportAsync(Timeline, settings, targetPath, progress, _exportCts.Token, PeakFor);
             InfoMessage = $"Export abgeschlossen: {targetPath}";
         }
         catch (OperationCanceledException)

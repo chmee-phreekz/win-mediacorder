@@ -2,7 +2,7 @@ namespace MediaRecorder.Core.Audio;
 
 /// <summary>
 /// Einstellungen der Ton-Effektkette eines Clips. Reihenfolge der Bearbeitung:
-/// Low-Cut → High-Cut → Normalisieren (fester Pegel) → Kompressor → Blende → Schutzbegrenzung auf ±1,0.
+/// Low-Cut → High-Cut → Normalisieren (fester Pegel) → Kompressor → Limiter (-0,5 dBFS, nur wenn angehoben wird) → Blende → Schutzbegrenzung auf ±1,0.
 /// </summary>
 public sealed record AudioChainSettings
 {
@@ -56,6 +56,9 @@ public sealed class AudioChain
     private readonly AudioChainSettings _settings;
     private readonly Biquad? _highPass, _lowPass;
     private readonly Compressor _compressor;
+    /// <summary>Schutz nach dem Anheben: der Pegel aus der Wellenform (8 kHz, Mono) kann echte Spitzen unterschätzen.</summary>
+    private readonly Compressor? _limiter;
+    public static CompressorSettings LimiterSettings { get; } = new() { Enabled = true, ThresholdDb = -0.5, Ratio = 20, GainDb = 0 };
     private readonly float _preGain;
     private readonly int _sampleRate;
 
@@ -69,6 +72,8 @@ public sealed class AudioChain
         if (settings.LowPassHz > 0) _lowPass = Biquad.LowPass(settings.LowPassHz, sampleRate);
         _compressor = new Compressor(sampleRate) { Settings = settings.Compressor };
         _preGain = (float)Math.Pow(10, settings.PreGainDb / 20);
+        if (settings.PreGainDb > 0 || settings.Compressor.Enabled)
+            _limiter = new Compressor(sampleRate) { Settings = LimiterSettings };
     }
 
     public AudioChainSettings Settings => _settings;
@@ -79,6 +84,7 @@ public sealed class AudioChain
         _highPass?.Reset();
         _lowPass?.Reset();
         _compressor.Reset();
+        _limiter?.Reset();
     }
 
     /// <summary>
@@ -96,6 +102,7 @@ public sealed class AudioChain
             for (int i = 0; i < interleaved.Length; i++) interleaved[i] *= _preGain;
 
         _compressor.Process(interleaved, channels);
+        _limiter?.Process(interleaved, channels);
 
         bool fades = s.FadeIn > TimeSpan.Zero || s.FadeOut > TimeSpan.Zero;
         double t0 = position.TotalSeconds, dt = 1.0 / _sampleRate;

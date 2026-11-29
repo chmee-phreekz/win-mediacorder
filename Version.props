@@ -6,6 +6,6 @@
   <PropertyGroup>
     <MrVersionLetter>A</MrVersionLetter>
     <MrVersionName>Agora</MrVersionName>
-    <MrSubVersion>1.55</MrSubVersion>
+    <MrSubVersion>1.56</MrSubVersion>
   </PropertyGroup>
 </Project>

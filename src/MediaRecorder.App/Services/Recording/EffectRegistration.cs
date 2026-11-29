@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace MediaRecorder.App.Services.Recording;
 
 /// <summary>
-/// Registriert die Effekte (Kompressor, LUT) als Windows-Runtime-Klassen in HKLM.
+/// Registriert die Effekte (Kompressor, LUT, Clip-Effekte des Schnitts) als Windows-Runtime-Klassen in HKLM.
 ///
 /// Hintergrund: Media Foundation (MediaCapture.AddAudioEffectAsync) liest die Registrierung eines Effekts
 /// direkt aus der Registry. Die registrierungsfreie Variante über app.manifest reicht dafür nicht
@@ -24,9 +24,13 @@ public static class EffectRegistration
 {
     public const string CompressorClassId = "MediaRecorder.Effects.CompressorEffect";
     public const string LutClassId = "MediaRecorder.Effects.LutEffect";
+    /// <summary>Schnitt: Schwarzblenden und Überblendung.</summary>
+    public const string ClipVideoClassId = "MediaRecorder.Effects.ClipVideoEffect";
+    /// <summary>Schnitt: Ton optimieren, Sprache optimieren, Ton ein-/ausblenden.</summary>
+    public const string ClipAudioClassId = "MediaRecorder.Effects.ClipAudioEffect";
 
     /// <summary>Alle Effekt-Klassen, die gemeinsam registriert werden.</summary>
-    public static readonly string[] ClassIds = [CompressorClassId, LutClassId];
+    public static readonly string[] ClassIds = [CompressorClassId, LutClassId, ClipVideoClassId, ClipAudioClassId];
     public const string RegisterArgument = "--register-effect";
     public const string UnregisterArgument = "--unregister-effect";
 

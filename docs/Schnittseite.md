@@ -18,6 +18,31 @@
 | Rückgängig | Strg+Z, Strg+Y bzw. Strg+Umschalt+Z (200 Schritte) |
 | Zoom | Strg+Mausrad, Zoom-Regler, „Ganze Timeline zeigen“ |
 | Export | Strg+E oder „Exportieren“ |
+| Effekte | Symbol unter „Medien“ auf einen Clip ziehen (siehe unten). Rechtsklick auf den Clip: Dauer ändern, Effekt entfernen |
+
+## Effekte
+
+Unter dem Medienpool liegen sechs Symbole, je drei für Bild (blauer Rand) und Ton (grüner Rand). Ein Symbol wird per Drag-and-drop auf einen Clip gezogen. Bei Blenden zählt, wo man ablegt: vordere Clip-Hälfte = Anfang, hintere = Ende (die Zielhälfte wird beim Ziehen hell markiert). Effekte erscheinen im Clip als Kürzel und als Keile (Blenden), sie wirken in Vorschau und Export und sind rückgängig machbar.
+
+| Symbol | Wirkung |
+|---|---|
+| Überblendung | Vorne abgelegt: Überblendung vom vorherigen Clip derselben Spur. Hinten abgelegt: Überblendung zum nächsten Clip. Standard 1 s. Ohne vorherigen Clip wird aus Schwarz (V1) bzw. über das Bild von V1 (V2) eingeblendet |
+| Schwarzblende | Vorne: aus Schwarz einblenden. Hinten: nach Schwarz abblenden. Standard 1 s |
+| Farblook (LUT) | Fragt nach einer .cube-Datei und legt sie auf den ganzen Clip, mit demselben LUT-Effekt wie auf der Aufnahmeseite |
+| Ton optimieren | Auf -3 dBFS normalisieren, dann Kompressor -16 dB Schwelle, 3:1, +10 dB |
+| Sprache | Low-Cut 100 Hz, High-Cut 8 kHz (je 12 dB/Oktave), auf -3 dBFS normalisieren |
+| Ton blenden | Vorne: Ton einblenden. Hinten: ausblenden. Standard 1 s, weicher Verlauf |
+
+Warum diese dritten Effekte: Der **Farblook** nutzt den vorhandenen LUT-Effekt der Aufnahme weiter, so bekommen auch nachträglich importierte Clips denselben Look. **Ton blenden** ist das Gegenstück zur Schwarzblende für den Ton, vor allem für Musik auf A1, die sonst hart einsetzt oder abbricht.
+
+Regeln:
+- Bildeffekte nur auf Clips mit Bild (V1/V2), Toneffekte nur auf Clips mit Ton (A1 oder Video mit Ton).
+- Blenden werden auf die halbe Cliplänge begrenzt. Dauer per Rechtsklick: 0,5 / 1 / 2 / 3 / 5 s.
+- Teilen: Einblendungen bleiben am linken Teil, Ausblendungen am rechten, LUT und Toneffekte an beiden. Schneidet man die Kante mit einer Blende weg, entfällt diese Blende.
+- Überblendung braucht Material hinter dem Ende des vorherigen Clips (Nachlauf). Fehlt es, kommt der Rest der Blende aus Schwarz; die App weist darauf hin.
+- Normalisieren nimmt den Spitzenpegel aus der Wellenform des genutzten Bereichs. Ein Limiter bei -0,5 dBFS fängt Spitzen ab, die die Wellenform (8 kHz, Mono) unterschätzt.
+
+Technik: `Core/Editing/ClipEffect.cs` (Modell), `Core/Effects` (Zeitbezug, Blendenkurven, Planung), `Core/Audio/AudioChain.cs` + `Biquad.cs` (Tonkette), in `MediaRecorder.Effects` die neuen Media-Foundation-Effekte `ClipVideoEffect` (BGRA, Blenden) und `ClipAudioEffect` (Tonkette), beide in `Package.appxmanifest` registriert.
 
 ## Aufbau
 
@@ -47,6 +72,10 @@ Hier gibt es kein Windows. Der C#-Code kompiliert ohne Warnungen (geprüft mit P
 4. **FLAC/PCM im MP4**: im Export bewusst nicht angeboten. Die Aufnahmeseite prüft das zur Laufzeit.
 5. **HEVC** braucht die HEVC-Erweiterung aus dem Microsoft Store. Fehlt sie, meldet der Export „Codec nicht verfügbar“.
 
+6. **Zeitbezug der Clip-Effekte**: Media Foundation dokumentiert nicht, ob der Zeitstempel eines Frames in einem Clip-Effekt der `MediaComposition` Quell-, Clip- oder Kompositionszeit ist. `ClipClock` erkennt das selbst, das Ergebnis steht nach jedem Export im Protokoll („Zeitbasis der Clip-Effekte“). Sitzen Blenden an der falschen Stelle, lässt sich die Deutung mit der Umgebungsvariable `MEDIARECORDER_EFFECT_TIMEBASE` (Source, Clip oder Composition) festlegen.
+7. **Überblendung und Alpha**: Die Überblendung setzt voraus, dass die Overlay-Ebenen der `MediaComposition` die Deckkraft (Alpha) des Effekts übernehmen. Tun sie das nicht, wird daraus eine Blende aus Schwarz.
+8. **Effekte an Overlays**: Effekte an `MediaOverlay`-Clips und an `BackgroundAudioTrack` sind dokumentierte API, im Zusammenspiel mit der Vorschau (`GeneratePreviewMediaStreamSource`) aber ungetestet.
+
 ## Bewusst noch nicht enthalten
 
-Projekt speichern/laden, Überblendungen, Lautstärkeregelung pro Clip (nur Stumm), Thumbnails in der Timeline, freie Position/Größe für V2 (Bild-im-Bild).
+Projekt speichern/laden, Lautstärkeregelung pro Clip (nur Stumm), Thumbnails in der Timeline, freie Position/Größe für V2 (Bild-im-Bild).

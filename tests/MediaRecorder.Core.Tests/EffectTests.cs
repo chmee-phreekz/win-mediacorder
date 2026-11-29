@@ -262,7 +262,7 @@ public class EffectTests
 
         Assert.Equal(0f, buf[0], 3);                                   // Blende beginnt bei 0
         float target = (float)Math.Pow(10, -3 / 20.0);
-        Assert.Equal(target, Math.Abs(buf[2 * (rate - 1)]), 3);        // nach der Blende: -3 dBFS
+        Assert.Equal(target, Math.Abs(buf[2 * (rate - 1)]), 2);        // nach der Blende: -3 dBFS (Limiter greift kaum)
         Assert.All(buf, v => Assert.InRange(v, -1f, 1f));
     }
 

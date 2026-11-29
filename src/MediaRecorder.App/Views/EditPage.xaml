@@ -20,6 +20,22 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="12" />
         </Style>
+        <!-- Effekt-Symbole unter dem Medienpool: per Drag-and-drop auf einen Clip ziehen -->
+        <Style x:Key="EffectTile" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="3,1,1,1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="4,8" />
+            <Setter Property="MinHeight" Value="58" />
+            <Setter Property="CanDrag" Value="True" />
+        </Style>
+        <Style x:Key="EffectTileCaption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="MaxLines" Value="2" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
         <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="MinWidth" Value="40" />
@@ -105,6 +121,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -161,6 +178,73 @@
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+
+                    <StackPanel Grid.Row="3" Spacing="6" Margin="0,4,0,0">
+                        <Grid>
+                            <TextBlock Text="Effekte" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="auf einen Clip ziehen" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        </Grid>
+                        <Grid ColumnSpacing="6" RowSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource EffectTile}" BorderBrush="{ThemeResource TrackV1Color}" Tag="Crossfade"
+                                    DragStarting="EffectTile_DragStarting" DropCompleted="EffectTile_DropCompleted"
+                                    ToolTipService.ToolTip="Überblendung: vorne auf einen Clip ziehen = vom vorherigen Clip überblenden, hinten = zum nächsten Clip. Länge per Rechtsklick auf den Clip.">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE8AB;" FontSize="16" />
+                                    <TextBlock Style="{StaticResource EffectTileCaption}" Text="Überblendung" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource EffectTile}" BorderBrush="{ThemeResource TrackV1Color}" Tag="FadeBlack"
+                                    DragStarting="EffectTile_DragStarting" DropCompleted="EffectTile_DropCompleted"
+                                    ToolTipService.ToolTip="Schwarzblende: vorne auf den Clip ziehen = aus Schwarz einblenden, hinten = nach Schwarz abblenden.">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE706;" FontSize="16" />
+                                    <TextBlock Style="{StaticResource EffectTileCaption}" Text="Schwarzblende" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource EffectTile}" BorderBrush="{ThemeResource TrackV1Color}" Tag="ColorLut"
+                                    DragStarting="EffectTile_DragStarting" DropCompleted="EffectTile_DropCompleted"
+                                    ToolTipService.ToolTip="Farblook: 3D-LUT (.cube) auf den ganzen Clip legen, wie auf der Aufnahmeseite.">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE790;" FontSize="16" />
+                                    <TextBlock Style="{StaticResource EffectTileCaption}" Text="Farblook (LUT)" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource EffectTile}" BorderBrush="{ThemeResource TrackA1Color}" Tag="AudioOptimize"
+                                    DragStarting="EffectTile_DragStarting" DropCompleted="EffectTile_DropCompleted"
+                                    ToolTipService.ToolTip="Ton optimieren: auf -3 dBFS normalisieren, Kompressor -16 dB, 3:1, +10 dB.">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE9E9;" FontSize="16" />
+                                    <TextBlock Style="{StaticResource EffectTileCaption}" Text="Ton optimieren" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource EffectTile}" BorderBrush="{ThemeResource TrackA1Color}" Tag="AudioVoice"
+                                    DragStarting="EffectTile_DragStarting" DropCompleted="EffectTile_DropCompleted"
+                                    ToolTipService.ToolTip="Sprache optimieren: Low-Cut 100 Hz, High-Cut 8 kHz, auf -3 dBFS normalisieren.">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE720;" FontSize="16" />
+                                    <TextBlock Style="{StaticResource EffectTileCaption}" Text="Sprache" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource EffectTile}" BorderBrush="{ThemeResource TrackA1Color}" Tag="AudioFade"
+                                    DragStarting="EffectTile_DragStarting" DropCompleted="EffectTile_DropCompleted"
+                                    ToolTipService.ToolTip="Ton ein-/ausblenden: vorne auf den Clip ziehen = einblenden, hinten = ausblenden. Auch für Musik auf A1.">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE995;" FontSize="16" />
+                                    <TextBlock Style="{StaticResource EffectTileCaption}" Text="Ton blenden" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
 
                     <TextBlock Grid.Row="1" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="12"
                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
