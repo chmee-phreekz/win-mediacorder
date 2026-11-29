@@ -18,11 +18,11 @@
 | Rückgängig | Strg+Z, Strg+Y bzw. Strg+Umschalt+Z (200 Schritte) |
 | Zoom | Strg+Mausrad, Zoom-Regler, „Ganze Timeline zeigen“ |
 | Export | Strg+E oder „Exportieren“ |
-| Effekte | Symbol unter „Medien“ auf einen Clip ziehen (siehe unten). Rechtsklick auf den Clip: Dauer ändern, Effekt entfernen |
+| Effekte | Symbol links neben der Timeline auf einen Clip ziehen (siehe unten). Rechtsklick auf den Clip: Dauer ändern, Effekt entfernen |
 
 ## Effekte
 
-Unter dem Medienpool liegen sechs Symbole, je drei für Bild (blauer Rand) und Ton (grüner Rand). Ein Symbol wird per Drag-and-drop auf einen Clip gezogen. Bei Blenden zählt, wo man ablegt: vordere Clip-Hälfte = Anfang, hintere = Ende (die Zielhälfte wird beim Ziehen hell markiert). Effekte erscheinen im Clip als Kürzel und als Keile (Blenden), sie wirken in Vorschau und Export und sind rückgängig machbar.
+Links neben der Timeline liegen sechs Symbole in zwei Spalten: links Video (blauer Rand), rechts Audio (grüner Rand). Ein Symbol wird per Drag-and-drop auf einen Clip gezogen. Bei Blenden zählt, wo man ablegt: vordere Clip-Hälfte = Anfang, hintere = Ende (die Zielhälfte wird beim Ziehen hell markiert). Effekte erscheinen im Clip als Kürzel und als Keile (Blenden), sie wirken in Vorschau und Export und sind rückgängig machbar.
 
 | Symbol | Wirkung |
 |---|---|
