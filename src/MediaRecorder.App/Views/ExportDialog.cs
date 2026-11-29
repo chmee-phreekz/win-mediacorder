@@ -5,7 +5,7 @@ using System.Linq;
 using MediaRecorder.Core.Encoding;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.Storage.Pickers;
+using MediaRecorder.App.Services;
 
 namespace MediaRecorder.App.Views;
 
@@ -199,21 +199,23 @@ public sealed class ExportDialog : ContentDialog
 
     private async void Browse_Click(object sender, RoutedEventArgs e)
     {
-        var container = _container.SelectedItem is ContainerFormat c ? c : ContainerFormat.Mp4;
-        var ext = new EncodingSettings { Container = container }.FileExtension;
-        var picker = new FileSavePicker
+        try
         {
-            SuggestedStartLocation = PickerLocationId.VideosLibrary,
-            SuggestedFileName = Path.GetFileNameWithoutExtension(_path.Text),
-        };
-        picker.FileTypeChoices.Add(container == ContainerFormat.Wmv ? "Windows Media Video" : "MPEG-4-Video", new List<string> { ext });
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
-
-        var file = await picker.PickSaveFileAsync();
-        if (file is not null)
+            var container = _container.SelectedItem is ContainerFormat c ? c : ContainerFormat.Mp4;
+            var ext = new EncodingSettings { Container = container }.FileExtension;
+            var path = await FilePickers.PickSaveFileAsync(
+                Path.GetFileNameWithoutExtension(_path.Text),
+                container == ContainerFormat.Wmv ? "Windows Media Video" : "MPEG-4-Video",
+                ext);
+            if (path is not null)
+            {
+                _path.Text = path;
+                Changed();
+            }
+        }
+        catch (Exception ex)
         {
-            _path.Text = file.Path;
-            Changed();
+            ErrorReporter.Report(ex, "Exportziel wählen");
         }
     }
 

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using MediaRecorder.App.Controls;
+using MediaRecorder.App.Services;
 using MediaRecorder.App.Services.Editing;
 using MediaRecorder.App.ViewModels;
 using MediaRecorder.Core.Editing;
@@ -12,7 +13,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
-using Windows.Storage.Pickers;
 using Windows.System;
 
 namespace MediaRecorder.App.Views;
@@ -91,17 +91,21 @@ public sealed partial class EditPage : Page
 
     // ---------- Import ----------
 
-    private async void Import_Click(object sender, RoutedEventArgs e) => await PickAndImportAsync();
+    private async void Import_Click(object sender, RoutedEventArgs e)
+    {
+        try { await PickAndImportAsync(); }
+        catch (Exception ex) { ErrorReporter.Report(ex, "Medien importieren"); }
+    }
 
     private async Task PickAndImportAsync()
     {
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.VideosLibrary, ViewMode = PickerViewMode.Thumbnail };
-        foreach (var ext in MediaImportService.AllExtensions) picker.FileTypeFilter.Add(ext);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
+        var paths = await FilePickers.PickFilesAsync(MediaImportService.AllExtensions);
+        if (paths.Count == 0) return;
 
-        var files = await picker.PickMultipleFilesAsync();
-        if (files is { Count: > 0 })
-            await ViewModel.ImportFilesAsync(files.ToList());
+        var files = new System.Collections.Generic.List<StorageFile>(paths.Count);
+        foreach (var path in paths)
+            files.Add(await StorageFile.GetFileFromPathAsync(path));
+        await ViewModel.ImportFilesAsync(files);
     }
 
     private void Page_DragOver(object sender, DragEventArgs e)
