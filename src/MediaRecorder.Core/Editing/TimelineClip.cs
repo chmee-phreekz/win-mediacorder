@@ -8,7 +8,7 @@ public sealed record TimelineClip
 {
     public Guid Id { get; init; } = Guid.NewGuid();
     public required Guid AssetId { get; init; }
-    /// <summary>0 = V1 (Hauptspur, unten), 1 = V2 (Overlay, liegt im Bild über V1).</summary>
+    /// <summary>0 = V1 (Hauptspur), 1 = V2 (Overlay, liegt im Bild über V1), 2 = A1 (nur Audio).</summary>
     public required int Track { get; init; }
     /// <summary>Position auf der Timeline.</summary>
     public required TimeSpan Start { get; init; }

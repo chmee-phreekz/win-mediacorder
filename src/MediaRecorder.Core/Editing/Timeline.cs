@@ -1,15 +1,18 @@
 namespace MediaRecorder.Core.Editing;
 
 /// <summary>
-/// Schnittmodell mit zwei Spuren. Spur 0 (V1) ist die Hauptspur, Spur 1 (V2) liegt im Bild darüber.
+/// Schnittmodell mit zwei Videospuren und einer Audiospur. Spur 0 (V1) ist die Hauptspur, Spur 1 (V2) liegt im Bild
+/// darüber, Spur 2 (A1) nimmt nur reine Audiodateien auf (Musik, Sprache, Atmo).
+/// Videospuren nehmen Videos und Bilder auf, A1 nur Audio; <see cref="AddClip"/> leitet passend um.
 /// Clips auf einer Spur überlappen sich nie; Lücken sind erlaubt (V1-Lücken werden schwarz/still exportiert).
 /// Jede Änderung ist rückgängig machbar. Die Klasse ist nicht threadsicher und wird vom UI-Thread benutzt.
 /// </summary>
 public sealed class Timeline
 {
-    public const int TrackCount = 2;
+    public const int TrackCount = 3;
     public const int MainTrack = 0;
     public const int OverlayTrack = 1;
+    public const int AudioTrack = 2;
     public static readonly TimeSpan MinClipDuration = TimeSpan.FromMilliseconds(40);
     private const int MaxUndoSteps = 200;
 
@@ -92,6 +95,24 @@ public sealed class Timeline
     private static bool SameState(List<TimelineClip>[] a, List<TimelineClip>[] b) =>
         a.Length == b.Length && a.Zip(b).All(p => p.First.SequenceEqual(p.Second));
 
+    // ---------- Spurregeln ----------
+
+    public static bool IsAudioTrack(int track) => track == AudioTrack;
+
+    /// <summary>A1 nimmt nur reine Audiodateien auf, V1/V2 nur Videos und Bilder.</summary>
+    public static bool Accepts(int track, MediaKind kind) => IsAudioTrack(track) == (kind == MediaKind.Audio);
+
+    /// <summary>
+    /// Passende Spur für ein Medium: Audio landet immer auf A1, Video/Bild auf der gewünschten Videospur
+    /// (bzw. V1, wenn A1 gewünscht war).
+    /// </summary>
+    public static int TrackFor(MediaKind kind, int desiredTrack)
+    {
+        ValidateTrack(desiredTrack);
+        if (Accepts(desiredTrack, kind)) return desiredTrack;
+        return kind == MediaKind.Audio ? AudioTrack : MainTrack;
+    }
+
     // ---------- Abfragen ----------
 
     public IReadOnlyList<TimelineClip> GetClips(int track)
@@ -109,6 +130,14 @@ public sealed class Timeline
     public TimeSpan Duration => _tracks.SelectMany(t => t).Select(c => c.End).DefaultIfEmpty(TimeSpan.Zero).Max();
 
     public bool IsEmpty => _tracks.All(t => t.Count == 0);
+
+    /// <summary>Darf der Clip an diese Stelle? Prüft Spurart (Audio/Video) und Überlappung.</summary>
+    public bool CanMoveTo(Guid clipId, int track, TimeSpan start)
+    {
+        ValidateTrack(track);
+        var clip = Require(clipId);
+        return Accepts(track, GetAsset(clip.AssetId).Kind) && CanPlace(track, start, clip.Duration, clip.Id);
+    }
 
     public bool CanPlace(int track, TimeSpan start, TimeSpan duration, Guid? ignoreClipId = null)
     {
@@ -156,12 +185,14 @@ public sealed class Timeline
 
     /// <summary>
     /// Legt ein Medium auf eine Spur. Ohne Startzeit wird ans Spurende angehängt; ist die gewünschte Stelle belegt,
-    /// rückt der Clip auf die nächste freie Stelle.
+    /// rückt der Clip auf die nächste freie Stelle. Passt die Spur nicht zum Medium (Audio auf V1/V2, Video auf A1),
+    /// wird auf die passende Spur umgeleitet (siehe <see cref="TrackFor"/>); der zurückgegebene Clip nennt die Spur.
     /// </summary>
     public TimelineClip AddClip(Guid assetId, int track, TimeSpan? start = null)
     {
         ValidateTrack(track);
         var asset = GetAsset(assetId);
+        track = TrackFor(asset.Kind, track);
         var duration = asset.Kind == MediaKind.Image ? MediaAsset.DefaultImageDuration : asset.Duration;
         if (duration < MinClipDuration)
             throw new InvalidOperationException($"„{asset.DisplayName}“ ist zu kurz für die Timeline.");
@@ -179,14 +210,17 @@ public sealed class Timeline
         return clip;
     }
 
-    /// <summary>Verschiebt einen Clip (auch auf die andere Spur). Liefert false, wenn das Ziel belegt ist.</summary>
+    /// <summary>
+    /// Verschiebt einen Clip (auch auf eine andere Spur). Liefert false, wenn das Ziel belegt ist oder die Spur
+    /// nicht zum Medium passt (siehe <see cref="CanMoveTo"/>).
+    /// </summary>
     public bool MoveClip(Guid clipId, int track, TimeSpan start)
     {
         ValidateTrack(track);
         var clip = Require(clipId);
         if (start < TimeSpan.Zero) start = TimeSpan.Zero;
         if (clip.Track == track && clip.Start == start) return false;
-        if (!CanPlace(track, start, clip.Duration, clip.Id)) return false;
+        if (!CanMoveTo(clipId, track, start)) return false;
 
         Mutate(() =>
         {
@@ -198,7 +232,7 @@ public sealed class Timeline
 
     /// <summary>
     /// Teilt an Timeline-Zeit <paramref name="at"/>. Mit <paramref name="clipId"/> nur diesen Clip,
-    /// sonst alle Clips auf beiden Spuren, die an dieser Stelle liegen. Liefert die Ids der neuen rechten Teile.
+    /// sonst alle Clips auf allen Spuren, die an dieser Stelle liegen. Liefert die Ids der neuen rechten Teile.
     /// </summary>
     public IReadOnlyList<Guid> Split(TimeSpan at, Guid? clipId = null)
     {
@@ -237,8 +271,8 @@ public sealed class Timeline
     }
 
     /// <summary>
-    /// Schneidet den Bereich [start, end) auf beiden Spuren heraus. Clips, die die Grenzen überragen, werden gekürzt
-    /// bzw. geteilt. Mit <paramref name="ripple"/> (Standard) schließt sich die Lücke, beide Spuren bleiben synchron.
+    /// Schneidet den Bereich [start, end) auf allen Spuren heraus. Clips, die die Grenzen überragen, werden gekürzt
+    /// bzw. geteilt. Mit <paramref name="ripple"/> (Standard) schließt sich die Lücke, alle Spuren bleiben synchron.
     /// </summary>
     public bool CutRange(TimeSpan start, TimeSpan end, bool ripple = true)
     {

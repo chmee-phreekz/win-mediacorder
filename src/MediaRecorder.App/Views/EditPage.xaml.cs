@@ -150,7 +150,7 @@ public sealed partial class EditPage : Page
     }
 
     private void AssetList_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e) =>
-        ViewModel.AddToMainTrackCommand.Execute(null);
+        ViewModel.AddToDefaultTrackCommand.Execute(null);
 
     private async void RemoveSelectedAsset_Click(object sender, RoutedEventArgs e)
     {

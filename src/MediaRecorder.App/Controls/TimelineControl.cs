@@ -24,8 +24,8 @@ public sealed class AssetDroppedEventArgs(Guid assetId, int track, TimeSpan time
 }
 
 /// <summary>
-/// Zweispurige Timeline (V2 oben, V1 unten) mit Zeitlineal, Abspielkopf, In/Out-Bereich,
-/// Verschieben (auch zwischen Spuren), Kanten-Trimmen, Einrasten, Zoom (Strg+Mausrad) und Drag &amp; Drop aus dem Medienpool.
+/// Timeline mit drei Spuren (V2 oben, V1 darunter, A1 = reine Audiospur unten) mit Zeitlineal, Abspielkopf, In/Out-Bereich,
+/// Verschieben (auch zwischen V1 und V2; Audio bleibt auf A1), Kanten-Trimmen, Einrasten, Zoom (Strg+Mausrad) und Drag &amp; Drop aus dem Medienpool.
 /// Reines Code-Control: zeichnet bei jeder Modelländerung neu; der Abspielkopf wird separat und billig aktualisiert.
 /// </summary>
 public sealed class TimelineControl : UserControl
@@ -68,7 +68,7 @@ public sealed class TimelineControl : UserControl
         {
             Background = new SolidColorBrush(Colors.Transparent), // nötig für Treffertests auf leeren Flächen
             AllowDrop = true,
-            Height = RulerHeight + 2 * TrackHeight + TrackGap + 8,
+            Height = RulerHeight + Timeline.TrackCount * TrackHeight + (Timeline.TrackCount - 1) * TrackGap + 8,
         };
         _scroll = new ScrollViewer
         {
@@ -91,6 +91,7 @@ public sealed class TimelineControl : UserControl
         var headers = new StackPanel { Width = 96, Spacing = TrackGap, Padding = new Thickness(0, RulerHeight, 0, 0) };
         headers.Children.Add(TrackHeader("V2", "Overlay", "TrackV2Color"));
         headers.Children.Add(TrackHeader("V1", "Hauptspur", "TrackV1Color"));
+        headers.Children.Add(TrackHeader("A1", "Audio", "TrackA1Color"));
 
         var root = new Grid { ColumnSpacing = 4 };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -288,9 +289,12 @@ public sealed class TimelineControl : UserControl
     {
         var asset = _timeline!.GetAsset(clip.AssetId);
         bool selected = clip.Id == _selected;
-        var baseColor = ThemeColor(clip.Track == Timeline.OverlayTrack ? "TrackV2Color" : "TrackV1Color", Color.FromArgb(255, 47, 111, 222));
-        if (asset.Kind == MediaKind.Audio)
-            baseColor = Color.FromArgb(255, 34, 160, 107); // Audio grün, egal auf welcher Spur
+        var baseColor = clip.Track switch
+        {
+            Timeline.OverlayTrack => ThemeColor("TrackV2Color", Color.FromArgb(255, 139, 92, 246)),
+            Timeline.AudioTrack => ThemeColor("TrackA1Color", Color.FromArgb(255, 34, 160, 107)),
+            _ => ThemeColor("TrackV1Color", Color.FromArgb(255, 47, 111, 222)),
+        };
 
         var label = new StackPanel { Spacing = 2, IsHitTestVisible = false, Margin = new Thickness(8, 5, 8, 0) };
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -425,7 +429,9 @@ public sealed class TimelineControl : UserControl
                 var start = SnapMove(T(p.X) - _grabOffset, c);
                 _dragStart = start < TimeSpan.Zero ? TimeSpan.Zero : start;
                 _dragTrack = TrackFromY(p.Y);
-                bool ok = _timeline!.CanPlace(_dragTrack, _dragStart, c.Duration, c.Id);
+                if (!Timeline.Accepts(_dragTrack, _timeline!.GetAsset(c.AssetId).Kind))
+                    _dragTrack = c.Track; // Audio bleibt auf A1, Video/Bild auf V1/V2
+                bool ok = _timeline.CanMoveTo(c.Id, _dragTrack, _dragStart);
                 Canvas.SetLeft(v, X(_dragStart));
                 Canvas.SetTop(v, TrackY(_dragTrack) + 2);
                 v.Opacity = ok ? 0.85 : 0.45;
@@ -507,7 +513,12 @@ public sealed class TimelineControl : UserControl
         if (e.DataView.Contains(StandardDataFormats.Text))
         {
             e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = TrackFromY(e.GetPosition(_canvas).Y) == Timeline.OverlayTrack ? "Auf V2 (Overlay) legen" : "Auf V1 legen";
+            e.DragUIOverride.Caption = TrackFromY(e.GetPosition(_canvas).Y) switch
+            {
+                Timeline.OverlayTrack => "Auf V2 (Overlay) legen",
+                Timeline.AudioTrack => "Auf A1 (Audio) legen",
+                _ => "Auf V1 legen",
+            };
         }
     }
 
@@ -582,8 +593,16 @@ public sealed class TimelineControl : UserControl
         return _timeline?.Snap(framed, TimeSpan.FromSeconds(SnapPixels / _pps), ignore, _playhead) ?? framed;
     }
 
-    private static double TrackY(int track) => RulerHeight + (track == Timeline.OverlayTrack ? 0 : TrackHeight + TrackGap);
-    private static int TrackFromY(double y) => y < RulerHeight + TrackHeight + TrackGap / 2 ? Timeline.OverlayTrack : Timeline.MainTrack;
+    /// <summary>Spuren von oben nach unten: V2, V1, A1.</summary>
+    private static readonly int[] RowOrder = [Timeline.OverlayTrack, Timeline.MainTrack, Timeline.AudioTrack];
+
+    private static double TrackY(int track) => RulerHeight + Array.IndexOf(RowOrder, track) * (TrackHeight + TrackGap);
+
+    private static int TrackFromY(double y)
+    {
+        int row = (int)Math.Floor((y - RulerHeight + TrackGap / 2) / (TrackHeight + TrackGap));
+        return RowOrder[Math.Clamp(row, 0, RowOrder.Length - 1)];
+    }
     private double X(TimeSpan t) => t.TotalSeconds * _pps;
     private TimeSpan T(double x) => TimeSpan.FromSeconds(Math.Max(0, x) / _pps);
 

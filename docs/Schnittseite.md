@@ -5,12 +5,13 @@
 | Aktion | Wie |
 |---|---|
 | Importieren | Button „Importieren“, Strg+I, oder Dateien aus dem Explorer auf die Seite ziehen (Video, Audio, Bilder) |
-| Auf Timeline legen | Aus dem Medienpool auf V1/V2 ziehen, Doppelklick (hängt an V1 an), „Auf V1“ / „Auf V2“ (V2 am Abspielkopf) |
-| Verschieben | Clip ziehen, auch zwischen V1 und V2; rastet an Clipkanten, 0 und Abspielkopf ein |
+| Auf Timeline legen | Aus dem Medienpool auf V1/V2/A1 ziehen, Doppelklick (hängt an V1 an, Audio an A1), „Auf V1“ / „Auf V2“ / „Auf A1“ (V2 und A1 am Abspielkopf) |
+| Audiospur A1 | Eigene Spur nur für Audiodateien (MP3, WAV, M4A, AAC, WMA, FLAC), z. B. Musik oder Sprecher. Audio landet immer auf A1, Videos und Bilder nie. Der Ton von A1 wird mit dem Ton der Videoclips gemischt |
+| Verschieben | Clip ziehen, auch zwischen V1 und V2 (Audioclips bleiben auf A1); rastet an Clipkanten, 0 und Abspielkopf ein |
 | Trimmen | Linke/rechte Clipkante ziehen (begrenzt durch Quelllänge und Nachbarclips) |
 | Teilen | S oder „Teilen“: ausgewählter Clip am Abspielkopf, ohne Auswahl alle Spuren |
 | Entfernen | Entf (Lücke bleibt), Umschalt+Entf (Lücke schließt sich) |
-| Teil ausschneiden | I / O setzen, dann X oder „Bereich ausschneiden“: schneidet auf beiden Spuren und schließt die Lücke |
+| Teil ausschneiden | I / O setzen, dann X oder „Bereich ausschneiden“: schneidet auf allen Spuren (inkl. A1) und schließt die Lücke |
 | Stumm | M schaltet den Ton des ausgewählten Clips stumm (Wellenform wird blass) |
 | Medium entfernen | Papierkorb im Medienpool oder Rechtsklick. Clips auf der Timeline werden nach Rückfrage mit entfernt, der Rückgängig-Verlauf wird bereinigt |
 | Wiedergabe | Leertaste, ← / → ein Bild, Pos1 / Ende |
@@ -25,10 +26,10 @@
 - `App/Services/Editing/CompositionBuilder.cs`: Timeline → `Windows.Media.Editing.MediaComposition` (Media Foundation, dieselbe Basis wie die Aufnahme mit MediaCapture).
   - Grundbild: schwarzes PNG in exakt der Ausgabegröße über die ganze Länge (`Core/Editing/SolidPng.cs`). Damit ist der Koordinatenraum der Komposition immer die Ausgabegröße.
   - V1 und V2 → je eine `MediaOverlayLayer` (V2 darüber), jedes Overlay per AspectFit seitenrichtig und größtmöglich
-  - reine Audiodateien → `BackgroundAudioTracks`
+  - Audiospur A1 → je Clip ein `BackgroundAudioTrack` mit Verzögerung und Trimmung
 - `PreviewController`: erzeugt nach Änderungen (250 ms entprellt) einen neuen Vorschau-Stream, behält Position und Wiedergabe bei. Vorschau max. 1280 px Kantenlänge.
 - `ExportService`: `RenderToFileAsync` mit Profil aus `EncodingProfileFactory`. Er schreibt erst in `name.exporting.mp4` und benennt die Datei erst nach Erfolg um. Ein Abbruch hinterlässt also keine kaputte Zieldatei.
-- `Controls/TimelineControl.cs`: gezeichnete 2-Spur-Timeline (V2 oben, V1 unten), Wellenform der Tonspur im unteren Teil jedes Clips.
+- `Controls/TimelineControl.cs`: gezeichnete Timeline mit drei Spuren (V2 oben, V1, A1 unten), Wellenform der Tonspur im unteren Teil jedes Clips.
 - `WaveformService` + `Core/Editing/Waveform.cs`: Hüllkurve (100 Werte/s) im Hintergrund nach dem Import.
 - `Views/ExportDialog.cs`: Vorgaben, Container (MP4/WMV), Videocodec (H.264/HEVC/WMV9), Auflösung, Bildrate, Videobitrate, Audio (AAC/WMA, Bitrate, Abtastrate), Größenschätzung, Prüfung ungültiger Kombinationen.
 
