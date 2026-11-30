@@ -8,7 +8,7 @@
   <PropertyGroup>
     <MrVersionLetter>B</MrVersionLetter>
     <MrVersionName>Brando</MrVersionName>
-    <MrSubVersion>2.02</MrSubVersion>
+    <MrSubVersion>2.04</MrSubVersion>
     <!-- Angezeigt im Einstellungs-Tab (Kopfbereich). -->
     <MrAuthor>Sebastian</MrAuthor>
   </PropertyGroup>

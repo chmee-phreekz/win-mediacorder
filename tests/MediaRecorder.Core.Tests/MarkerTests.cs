@@ -21,11 +21,24 @@ public class MarkerTests
     {
         var list = new MarkerList();
         var first = list.Add(S(3), out bool added1);
-        var second = list.Add(S(3.01), out bool added2);
+        var second = list.Add(S(3.002), out bool added2);
         Assert.True(added1);
         Assert.False(added2);
         Assert.Equal(first.Id, second.Id);
         Assert.Equal(1, list.Count);
+    }
+
+    [Fact]
+    public void Add_AdjacentFramesAt60fps_AreSeparateMarkers()
+    {
+        var list = new MarkerList();
+        var f1 = Timecode.SnapToFrame(S(2), 60);
+        var f2 = Timecode.SnapToFrame(S(2 + 1 / 60.0), 60);
+        list.Add(f1, out bool a1);
+        list.Add(f2, out bool a2);
+        Assert.True(a1);
+        Assert.True(a2);
+        Assert.Equal([f1, f2], list.All.Select(m => m.Time));
     }
 
     [Fact]

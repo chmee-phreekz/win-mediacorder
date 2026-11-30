@@ -52,7 +52,7 @@ public sealed class TimelineControl : UserControl
     private const double EdgeGrab = 7;
     private const double SnapPixels = 8;
     private const double MinPps = 2, MaxPps = 800;
-    private const double FlagWidth = 11, FlagHeight = 9, FlagGrab = 7;
+    private const double FlagWidth = 11, FlagHeight = 9, FlagGrab = 3;
 
     /// <summary>Fähnchenfarben, Index = <see cref="TimelineMarker.ColorIndex"/>.</summary>
     public static readonly (string Name, Color Color)[] MarkerColors =
@@ -388,10 +388,13 @@ public sealed class TimelineControl : UserControl
         }
     }
 
-    /// <summary>Marker, dessen Fähnchen unter dem Punkt liegt (nur im Lineal).</summary>
+    /// <summary>
+    /// Marker, dessen Fähnchen unter dem Punkt liegt. Nur die Fahne selbst zählt, damit ein Klick daneben im Lineal
+    /// den Abspielkopf wie gewohnt an die Klickstelle setzt (und nicht auf den nächstgelegenen Marker springt).
+    /// </summary>
     private TimelineMarker? HitMarker(Point p)
     {
-        if (_markers is null || p.Y >= RulerHeight) return null;
+        if (_markers is null || p.Y > FlagHeight + 6) return null;
         TimelineMarker? best = null;
         double bestDist = double.MaxValue;
         foreach (var m in _markers.All)
