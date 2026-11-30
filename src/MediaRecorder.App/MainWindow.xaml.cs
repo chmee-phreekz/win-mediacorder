@@ -15,10 +15,13 @@ public sealed partial class MainWindow : Window
     private readonly RecordPage _recordPage = new();
     private readonly EditPage _editPage = new();
     private readonly RecordingsPage _recordingsPage = new();
+    // Einstellungen nutzen dieselben ViewModels wie Aufnahme- und Recordings-Seite.
+    private readonly SettingsPage _settingsPage;
     private bool _shutdownDone;
 
     public MainWindow()
     {
+        _settingsPage = new SettingsPage(_recordPage.ViewModel, _recordingsPage.ViewModel);
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -35,10 +38,14 @@ public sealed partial class MainWindow : Window
         // Das Grid entsteht hier im Code, damit es nicht vom generierten XAML-Code abhängt.
         _editPage.Visibility = Visibility.Collapsed;
         _recordingsPage.Visibility = Visibility.Collapsed;
+        _settingsPage.Visibility = Visibility.Collapsed;
+        _recordPage.OpenSettingsRequested += (_, _) => Nav.SelectedItem = SettingsItem;
+        _recordingsPage.OpenSettingsRequested += (_, _) => Nav.SelectedItem = SettingsItem;
         var pageHost = new Grid();
         pageHost.Children.Add(_recordPage);
         pageHost.Children.Add(_editPage);
         pageHost.Children.Add(_recordingsPage);
+        pageHost.Children.Add(_settingsPage);
         Nav.Content = pageHost;
 
         Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First();
@@ -52,14 +59,17 @@ public sealed partial class MainWindow : Window
             Services.ErrorReporter.Log(null, $"Seitenwechsel: {tag}");
             bool edit = tag == "edit";
             bool recordings = tag == "recordings";
-            bool record = !edit && !recordings;
+            bool settings = tag == "settings";
+            bool record = !edit && !recordings && !settings;
             // Nur Sichtbarkeit umschalten, nie aus dem Baum entfernen (siehe Konstruktor).
             _recordPage.Visibility = record ? Visibility.Visible : Visibility.Collapsed;
             _editPage.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
             _recordingsPage.Visibility = recordings ? Visibility.Visible : Visibility.Collapsed;
+            _settingsPage.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
             _recordPage.SetActive(record);
             _editPage.SetActive(edit);
             _recordingsPage.SetActive(recordings);
+            _settingsPage.SetActive(settings);
         }
         catch (Exception ex)
         {

@@ -3,10 +3,14 @@
   <Import Project="$(MSBuildThisFileDirectory)Version.props" />
   <PropertyGroup>
     <InformationalVersion>$(MrVersionName) $(MrSubVersion)</InformationalVersion>
+    <!-- Erstellungsdatum des Builds (Ortszeit des Build-Rechners), angezeigt im Einstellungs-Tab. -->
+    <MrBuildDate Condition="'$(MrBuildDate)' == ''">$([System.DateTime]::Now.ToString('yyyy-MM-dd HH:mm'))</MrBuildDate>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="MrVersionLetter" Value="$(MrVersionLetter)" />
     <AssemblyMetadata Include="MrVersionName" Value="$(MrVersionName)" />
     <AssemblyMetadata Include="MrSubVersion" Value="$(MrSubVersion)" />
+    <AssemblyMetadata Include="MrAuthor" Value="$(MrAuthor)" />
+    <AssemblyMetadata Include="MrBuildDate" Value="$(MrBuildDate)" />
   </ItemGroup>
 </Project>

@@ -110,17 +110,21 @@ public sealed partial class RecordPage : Page
         AttachPreview();
     }
 
-    private async void PickFolder_Click(object sender, RoutedEventArgs e)
-    {
-        try { await PickFolderAsync(); }
-        catch (Exception ex) { ErrorReporter.Report(ex, "Zielordner wählen"); }
-    }
+    /// <summary>Zahnrad / „Ändern…“: zum Einstellungs-Tab wechseln (das Hauptfenster schaltet um).</summary>
+    public event EventHandler? OpenSettingsRequested;
 
-    private async System.Threading.Tasks.Task PickFolderAsync()
+    private void OpenSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>x:Bind-Funktion: Kurzfassung von Format und Codec, z.B. "1920×1080 · 30 fps · MP4 · H264 16 Mbit/s · AAC 192 kbit/s".</summary>
+    public string FormatSummary(Core.Devices.VideoCaptureFormat? format, Core.Encoding.ContainerFormat container,
+        Core.Encoding.VideoCodec video, double videoMbps, Core.Encoding.AudioCodec audio, double audioKbps)
     {
-        var folder = await FilePickers.PickFolderAsync();
-        if (folder is not null)
-            ViewModel.SetOutputFolder(folder);
+        var parts = new System.Collections.Generic.List<string>();
+        if (format is not null) parts.Add($"{format.Width}×{format.Height} · {format.FrameRate:0.##} fps");
+        parts.Add(container.ToString().ToUpperInvariant());
+        parts.Add($"{video} {videoMbps:0.#} Mbit/s");
+        parts.Add(Core.Encoding.EncodingSettings.IsLossless(audio) ? $"{audio}" : $"{audio} {audioKbps:0} kbit/s");
+        return string.Join(" · ", parts);
     }
 
     /// <summary>x:Bind-Funktion: MediaPlayer-Vorschau ausblenden, solange die LUT-Vorschau läuft.</summary>
@@ -149,23 +153,6 @@ public sealed partial class RecordPage : Page
             System.Threading.Interlocked.Exchange(ref _lutFramePending, 0);
         }
     }
-
-    private async void PickLut_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var file = await FilePickers.PickFileAsync([".cube"]);
-            if (file is not null)
-                await ViewModel.SetLutFileAsync(file);
-        }
-        catch (Exception ex)
-        {
-            ErrorReporter.Report(ex, "LUT wählen");
-        }
-    }
-
-    /// <summary>x:Bind-Funktion: Regler gedimmt anzeigen, wenn der Kompressor aus ist.</summary>
-    public double CompressorOpacity(bool enabled) => enabled ? 1.0 : 0.5;
 
     private void ErrorBar_Closed(InfoBar sender, object args) => ViewModel.ErrorMessage = null;
     private void InfoBar_Closed(InfoBar sender, object args) => ViewModel.InfoMessage = null;

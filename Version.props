@@ -8,6 +8,8 @@
   <PropertyGroup>
     <MrVersionLetter>B</MrVersionLetter>
     <MrVersionName>Brando</MrVersionName>
-    <MrSubVersion>2.00</MrSubVersion>
+    <MrSubVersion>2.01</MrSubVersion>
+    <!-- Angezeigt im Einstellungs-Tab (Kopfbereich). -->
+    <MrAuthor>Sebastian</MrAuthor>
   </PropertyGroup>
 </Project>

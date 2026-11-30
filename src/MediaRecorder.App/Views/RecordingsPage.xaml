@@ -6,7 +6,6 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:conv="using:MediaRecorder.App.Converters"
     xmlns:vm="using:MediaRecorder.App.ViewModels"
-    xmlns:sharing="using:MediaRecorder.Core.Sharing"
     mc:Ignorable="d"
     NavigationCacheMode="Required"
     Background="Transparent">
@@ -55,40 +54,19 @@
                      CloseButtonClick="InfoBar_Closed" />
         </StackPanel>
 
-        <!-- Download-Server -->
-        <Border Grid.Row="1" Style="{StaticResource RecCard}">
-            <Grid ColumnSpacing="24" RowSpacing="12">
+        <!-- Download-Server: Ein/Aus und Link. Adresse, Port und Firewall stehen im Einstellungs-Tab. -->
+        <Border Grid.Row="1" Style="{StaticResource RecCard}" Padding="16,10">
+            <Grid ColumnSpacing="20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
 
                 <ToggleSwitch Header="Download-Server (Intranet)" OnContent="Ein" OffContent="Aus"
                               IsOn="{x:Bind ViewModel.ServerEnabled, Mode=TwoWay}" />
 
-                <ComboBox Grid.Column="1" Header="Adresse dieses PCs" MinWidth="260"
-                          ItemsSource="{x:Bind ViewModel.Addresses}"
-                          SelectedItem="{x:Bind ViewModel.SelectedAddress, Mode=TwoWay}"
-                          ToolTipService.ToolTip="Netzwerkkarte, über die Smartphones den PC erreichen (meist die mit dem WLAN-Router).">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="sharing:LanAddress">
-                            <TextBlock Text="{x:Bind Display}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
-
-                <NumberBox Grid.Column="2" Header="Port" Width="130"
-                           Minimum="1024" Maximum="65535" SmallChange="1"
-                           SpinButtonPlacementMode="Compact"
-                           Value="{x:Bind ViewModel.Port, Mode=TwoWay}" />
-
-                <StackPanel Grid.Column="3" VerticalAlignment="Bottom" Spacing="2">
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                     <TextBlock Text="{x:Bind ViewModel.ServerStatusText, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="8"
@@ -104,17 +82,19 @@
                             <FontIcon Glyph="&#xE8C8;" FontSize="16" />
                         </Button>
                     </StackPanel>
+                    <TextBlock Text="{x:Bind ViewModel.FirewallText, Mode=OneWay}" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                               Visibility="{x:Bind ViewModel.FirewallMissing, Mode=OneWay}" />
                 </StackPanel>
 
-                <!-- Firewall -->
-                <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="12">
-                    <FontIcon Glyph="&#xEA18;" FontSize="16" VerticalAlignment="Center"
-                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <TextBlock Text="{x:Bind ViewModel.FirewallText, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <Button Content="Firewall freigeben …" Command="{x:Bind ViewModel.ConfigureFirewallCommand}"
-                            ToolTipService.ToolTip="Legt mit Adminbestätigung eine Firewall-Regel an: dieser Port, nur aus dem lokalen Subnetz." />
-                    <ProgressRing IsActive="{x:Bind ViewModel.IsFirewallBusy, Mode=OneWay}" Width="18" Height="18" />
-                </StackPanel>
+                <Button Grid.Column="2" VerticalAlignment="Center" Click="OpenSettings_Click"
+                        ToolTipService.ToolTip="Adresse, Port und Firewall im Einstellungs-Tab">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE713;" FontSize="16" />
+                        <TextBlock Text="Server-Einstellungen" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 

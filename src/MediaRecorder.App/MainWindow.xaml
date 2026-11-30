@@ -43,6 +43,12 @@
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F1;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
+            <!-- Zahnrad unten in der Leiste: Einstellungs-Tab (eigener Eintrag statt IsSettingsVisible, damit der Text deutsch ist). -->
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Name="SettingsItem" Content="Einstellungen" Tag="settings">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
             <!-- Inhalt (alle Seiten in einem Grid) wird in MainWindow.xaml.cs gesetzt. -->
         </NavigationView>
     </Grid>
