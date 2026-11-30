@@ -95,3 +95,11 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
 - **Kompatibilitätsmodus** (Schalter unter „Eingänge“): Gerät wie die Windows-Kamera-App öffnen, also Standardformat,
   Puffer im Arbeitsspeicher, keine eigenen Effekte, keine Pegelanzeige. Schaltet sich automatisch ein, wenn der
   vorige Lauf beim Kamerazugriff abgestürzt ist.
+
+### Ab Agora 1.65: Kompatibilitätsmodus sichtbar
+
+- Solange der Kompatibilitätsmodus an ist, steht unter dem Schalter eine gelbe Leiste „Kompatibilitätsmodus aktiv“
+  (ohne LUT, Kompressor und VU-Meter) mit dem Knopf „Ausschalten“.
+- Hat die App ihn nach einem Absturz selbst eingeschaltet, schaltet sie ihn nach einem Update auf eine neuere Version
+  einmal selbst wieder aus. Stürzt es erneut ab, geht er beim nächsten Start wieder an. Von Hand geschaltet bleibt er,
+  wie er ist.

@@ -35,6 +35,12 @@ public sealed class RecordingOptions
     /// <summary>Gerät schlicht öffnen wie die Windows-Kamera-App: Standardformat, keine Effekte, keine Pegelanzeige.</summary>
     public bool CameraCompatibilityMode { get; set; }
 
+    /// <summary>
+    /// App-Version, in der der Kompatibilitätsmodus nach einem Absturz automatisch eingeschaltet wurde.
+    /// Null = von Hand geschaltet. Nach einem Update schaltet die App ihn einmal selbst wieder aus.
+    /// </summary>
+    public string? CameraCompatibilityAutoVersion { get; set; }
+
     public EncodingSettings Encoding { get; set; } = new();
 
     /// <summary>Kompressor für den Audioeingang (wirkt auf Aufnahme und VU-Meter).</summary>

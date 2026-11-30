@@ -56,7 +56,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             CompatibilityMode = _options.CameraCompatibilityMode;
         }
         finally { _loading = false; }
-        ApplyCrashRecovery();
+        if (!ApplyCrashRecovery()) ResetAutoCompatibilityAfterUpdate();
         _backend.CompatibilityMode = CompatibilityMode;
         UpdateCodecLists();
 
@@ -119,6 +119,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         if (_loading) return;
         _backend.CompatibilityMode = value;
         _options.CameraCompatibilityMode = value;
+        _options.CameraCompatibilityAutoVersion = null; // von Hand geschaltet: gilt, bis man es wieder ändert
         RecordingSettingsStore.Save(_options);
         ErrorReporter.Log(null, $"Kompatibilitätsmodus {(value ? "an" : "aus")}");
         if (!IsRecording) _ = OpenDevicesAsync(useDeviceDefault: value);
@@ -128,10 +129,10 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     /// Ist der vorige Lauf beim Zugriff auf die Kamera abgestürzt, nicht dasselbe noch einmal versuchen:
     /// gespeichertes Format nicht wiederherstellen und den Kompatibilitätsmodus einschalten.
     /// </summary>
-    private void ApplyCrashRecovery()
+    private bool ApplyCrashRecovery()
     {
         var step = ErrorReporter.PreviousCrashStep;
-        if (!ErrorReporter.PreviousSessionCrashed || step is null || !step.StartsWith("Kamera:", StringComparison.Ordinal)) return;
+        if (!ErrorReporter.PreviousSessionCrashed || step is null || !step.StartsWith("Kamera:", StringComparison.Ordinal)) return false;
         _confirmedFormatKey = null;
         if (!CompatibilityMode)
         {
@@ -139,12 +140,36 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             CompatibilityMode = true;
             _loading = false;
             _options.CameraCompatibilityMode = true;
+            _options.CameraCompatibilityAutoVersion = AppVersion.Display;
             RecordingSettingsStore.Save(_options);
         }
         InfoMessage = $"Die App ist beim letzten Mal beim Zugriff auf die Kamera abgestürzt ({step.Substring(8).Trim()}). " +
                       "Sie öffnet das Gerät jetzt im Kompatibilitätsmodus mit dem Standardformat, ohne Effekte und ohne Pegelanzeige.";
         ErrorReporter.Log(null, "Meldung Aufnahmeseite: " + InfoMessage);
+        return true;
     }
+
+    /// <summary>
+    /// Wurde der Kompatibilitätsmodus nach einem Absturz automatisch eingeschaltet und läuft jetzt eine neuere
+    /// App-Version, war der Absturz vielleicht schon behoben: einmal wieder normal öffnen. Stürzt es erneut ab,
+    /// schaltet <see cref="ApplyCrashRecovery"/> ihn beim nächsten Start wieder ein.
+    /// </summary>
+    private void ResetAutoCompatibilityAfterUpdate()
+    {
+        var since = _options.CameraCompatibilityAutoVersion;
+        if (!CompatibilityMode || since is null || since == AppVersion.Display) return;
+        _loading = true;
+        CompatibilityMode = false;
+        _loading = false;
+        _options.CameraCompatibilityMode = false;
+        _options.CameraCompatibilityAutoVersion = null;
+        RecordingSettingsStore.Save(_options);
+        ErrorReporter.Log(null, $"Kompatibilitätsmodus automatisch aus (eingeschaltet in {since}, jetzt {AppVersion.Display})");
+    }
+
+    /// <summary>Kompatibilitätsmodus von Hand ausschalten (Knopf in der Hinweisleiste).</summary>
+    [RelayCommand]
+    private void DisableCompatibilityMode() => CompatibilityMode = false;
 
     // ------------------------------------------------------------ Audiopegel
 
