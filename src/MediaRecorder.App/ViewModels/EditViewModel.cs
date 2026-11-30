@@ -416,11 +416,18 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
 
     // ---------- Marker ----------
 
-    /// <summary>M: Marker am Abspielkopf setzen. Liegt dort schon einer, wird er nur ausgewählt.</summary>
+    /// <summary>
+    /// M: Marker genau am Abspielkopf setzen. Während der Wiedergabe zählt die aktuelle Player-Position
+    /// (nicht der bis zu 33 ms alte Stand des Positions-Timers). Liegt dort schon einer, wird er nur ausgewählt.
+    /// </summary>
     [RelayCommand]
     private void AddMarker()
     {
-        var marker = Markers.Add(Timecode.SnapToFrame(Playhead, Format.FrameRate), out bool added);
+        var at = _preview.IsPlaying ? _preview.Position : Playhead;
+        if (at < TimeSpan.Zero) at = TimeSpan.Zero;
+        at = Timecode.SnapToFrame(at, Format.FrameRate);
+        if (!_preview.IsPlaying && at != Playhead) Playhead = at; // Anzeige und Marker deckungsgleich
+        var marker = Markers.Add(at, out bool added);
         SelectedMarkerId = marker.Id;
         if (!added) InfoMessage = "An dieser Stelle liegt bereits ein Marker.";
     }
@@ -552,7 +559,10 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
     {
         if (t < TimeSpan.Zero) t = TimeSpan.Zero;
         if (t > Timeline.Duration) t = Timeline.Duration;
-        Playhead = t;
+        if (Playhead == t)
+            OnPropertyChanged(nameof(Playhead)); // Timeline-Anzeige zurücksetzen, falls sie hinter das Ende gezogen wurde
+        else
+            Playhead = t;
         // Während der Wiedergabe springt der Player (zusammengefasst). Im Stillstand zeigt die Vorschau
         // das gerenderte Einzelbild; der Player springt erst beim nächsten Start.
         if (_preview.IsPlaying) _preview.Seek(t);

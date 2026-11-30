@@ -17,8 +17,11 @@ public sealed record TimelineMarker(Guid Id, TimeSpan Time, int ColorIndex)
 /// </summary>
 public sealed class MarkerList
 {
-    /// <summary>Zwei Marker näher als diese Spanne gelten als derselbe Ort (kein doppeltes Fähnchen).</summary>
-    public static readonly TimeSpan SameSpotTolerance = TimeSpan.FromMilliseconds(20);
+    /// <summary>
+    /// Zwei Marker näher als diese Spanne gelten als derselbe Ort (kein doppeltes Fähnchen). Kleiner als ein halbes Bild
+    /// bei 60 fps, damit auch auf direkt benachbarten Bildern je ein Marker gesetzt werden kann.
+    /// </summary>
+    public static readonly TimeSpan SameSpotTolerance = TimeSpan.FromMilliseconds(5);
 
     private readonly List<TimelineMarker> _markers = new();
     private int _nextColor;
