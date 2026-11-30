@@ -563,7 +563,15 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
             foreach (var assetId in Timeline.AllClips.Where(EffectPlanner.NeedsPeak).Select(c => c.AssetId).Distinct().ToList())
                 await _waveforms.LoadAsync(Timeline.GetAsset(assetId));
             await _export.ExportAsync(Timeline, settings, targetPath, progress, _exportCts.Token, PeakFor);
-            InfoMessage = $"Export abgeschlossen: {targetPath}";
+            if (Services.Sharing.RecordingsLocation.Contains(targetPath))
+            {
+                Services.Sharing.RecordingsLocation.NotifyFileAdded(targetPath);
+                InfoMessage = $"Export abgeschlossen: {targetPath}. Die Datei steht im Tab „Recordings“ zum Download bereit.";
+            }
+            else
+            {
+                InfoMessage = $"Export abgeschlossen: {targetPath}";
+            }
         }
         catch (OperationCanceledException)
         {

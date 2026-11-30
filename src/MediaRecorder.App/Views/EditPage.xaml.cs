@@ -315,8 +315,16 @@ public sealed partial class EditPage : Page
     {
         if (!ViewModel.CanExport) return;
         var settings = ViewModel.DefaultExportSettings();
-        var videos = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-        var suggested = Path.Combine(videos, $"Schnitt_{DateTime.Now:yyyy-MM-dd_HHmm}{settings.FileExtension}");
+        // Fertige Schnitte gehören in den Ordner „Recordings“ im Aufnahmeordner: dort listet sie die
+        // Recordings-Seite und bietet sie zum Download an. Ein anderes Ziel bleibt im Dialog wählbar.
+        string folder;
+        try { folder = Services.Sharing.RecordingsLocation.EnsureFolder(); }
+        catch (Exception ex)
+        {
+            ErrorReporter.Log(ex, "Recordings-Ordner anlegen");
+            folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
+        }
+        var suggested = Path.Combine(folder, $"Schnitt_{DateTime.Now:yyyy-MM-dd_HHmm}{settings.FileExtension}");
 
         var dialog = new ExportDialog(settings, ViewModel.Format.AspectRatio, ViewModel.Timeline.Duration, suggested)
         {

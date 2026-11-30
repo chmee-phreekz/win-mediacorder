@@ -39,8 +39,11 @@
                 <NavigationViewItem Content="Schnitt" Tag="edit">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8C6;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Recordings" Tag="recordings">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F1;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
-            <!-- Inhalt (beide Seiten in einem Grid) wird in MainWindow.xaml.cs gesetzt. -->
+            <!-- Inhalt (alle Seiten in einem Grid) wird in MainWindow.xaml.cs gesetzt. -->
         </NavigationView>
     </Grid>
 </Window>

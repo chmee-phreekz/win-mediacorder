@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- UI-freie Logik: Encoding-Einstellungen, Timeline-Modell, Geometrie.
+  <!-- UI-freie Logik: Encoding-Einstellungen, Timeline-Modell, Geometrie, Download-Server.
        Bewusst plattformneutral (net8.0), damit sie ohne Windows testbar ist. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -9,4 +9,8 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- QR-Codes für die Download-Links (MIT-Lizenz, ohne System.Drawing). -->
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
 </Project>
