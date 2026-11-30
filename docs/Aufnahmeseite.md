@@ -1,7 +1,8 @@
 # Aufnahmeseite (Version 1)
 
 ## Aufbau
-- `Views/RecordPage.xaml` – Vorschau links (immer seitenrichtig, größtmöglich), Einstellungen rechts, Transportleiste unten.
+- `Views/RecordPage.xaml` – Vorschau links (immer seitenrichtig, größtmöglich), VU-Meter, rechts ein Schnellzugriff (Video-/Audiogerät, LUT ein/aus, Input-Gain, Kompressor ein/aus, Lift, Kurzfassung von Format und Ziel), Transportleiste unten.
+- Alle übrigen Aufnahme-Einstellungen (Format, Kompatibilitätsmodus, LUT-Datei, Kompressor-Regler, Codec, Speicherorte) stehen seit Brando 2.01 im Einstellungs-Tab, siehe `docs/Einstellungen.md`.
 - `ViewModels/RecordViewModel.cs` – Gerätewahl, Formate, Codec/Bitrate, Ziel, Zeit- und Dateigrößenanzeige.
 - `Services/Recording/MediaCaptureRecordingBackend.cs` – Windows MediaCapture (Media Foundation), Hardware-Encoder wo vorhanden.
 - `Services/Recording/CaptureDeviceService.cs` – Geräteliste und An-/Abstecken (DeviceWatcher).
@@ -57,7 +58,7 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
   das Paket. Der Registrieren-Knopf erscheint nur noch, wenn die App ohne Paket gestartet wird.
 
 ## LUT
-- Karte „LUT“ auf der Aufnahmeseite: .cube-Datei wählen (3D, auch 1D), ein/aus, entfernen. Auch während der Aufnahme schaltbar. Wird gespeichert.
+- Karte „RT-Plugin: LUT“ im Einstellungs-Tab (ein/aus auch im Schnellzugriff der Aufnahmeseite): .cube-Datei wählen (3D, auch 1D), ein/aus, entfernen. Auch während der Aufnahme schaltbar. Wird gespeichert.
 - **Aufnahme:** Video-Effekt `MediaRecorder.Effects.LutEffect` im Record-Stream von MediaCapture (NV12, CPU, mehrkernig,
   vorberechnete YUV-Tabellen; BT.709 ab 720p, sonst BT.601, begrenzter Bereich). Registrierung wie der Kompressor über das Paket.
 - **Vorschau:** Bei aktiver LUT läuft die Vorschau über einen MediaFrameReader (BGRA8, max. 1280 px breit) mit derselben LUT,

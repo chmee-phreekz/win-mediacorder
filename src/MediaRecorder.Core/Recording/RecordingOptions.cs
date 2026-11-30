@@ -52,6 +52,12 @@ public sealed class RecordingOptions
     public string OutputFolder { get; set; } =
         Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
 
+    /// <summary>
+    /// Ordner für die fertigen Schnitte (Recordings-Seite, Download-Server, Export-Vorschlag).
+    /// Null oder leer = Unterordner „Recordings“ im Aufnahmeordner.
+    /// </summary>
+    public string? RecordingsFolder { get; set; }
+
     /// <summary>Platzhalter: {date} {time} {device}.</summary>
     public string FileNamePattern { get; set; } = "Aufnahme_{date}_{time}";
 

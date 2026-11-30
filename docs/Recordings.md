@@ -4,8 +4,10 @@ Fertige Schnitte auflisten und im Intranet (z. B. aufs Smartphone im WLAN) zum D
 
 ## Ordner
 
-- Fertige Schnitte liegen im Unterordner **`Recordings`** des Aufnahmeordners (Aufnahmeseite > Ausgabe > Ordner).
-  Wechselt man dort den Ordner, zieht der Recordings-Ordner mit.
+- Fertige Schnitte liegen im Unterordner **`Recordings`** des Aufnahmeordners, oder in einem eigenen Ordner
+  (Einstellungen > Speicherorte > Fertige Recordings, „Standard“ setzt zurück). Ohne eigenen Ordner zieht er mit dem Aufnahmeordner mit.
+- Adresse, Port und Firewall des Download-Servers stehen seit Brando 2.01 im Einstellungs-Tab (Zahnrad). Auf der Seite selbst
+  bleiben Ein/Aus, Link, QR-Code und ein Hinweis, wenn die Firewall nicht freigegeben ist.
 - Der Exportdialog im Schnitt schlägt diesen Ordner vor (`Schnitt_JJJJ-MM-TT_HHMM.mp4`). Ein anderes Ziel ist weiter wählbar,
   erscheint dann aber nicht in der Liste.
 - Die Liste aktualisiert sich selbst (Dateiüberwachung). Halbe Exporte (`*.exporting.mp4`) werden ausgeblendet.

@@ -58,6 +58,13 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         }
         finally { _loading = false; }
         RecordingsLocation.OutputFolder = OutputFolder;
+        RecordingsLocation.CustomFolder = _options.RecordingsFolder;
+        RecordingsFolderPath = RecordingsLocation.Folder;
+        RecordingsLocation.Changed += (_, _) => OnUi(() =>
+        {
+            RecordingsFolderPath = RecordingsLocation.Folder;
+            OnPropertyChanged(nameof(HasCustomRecordingsFolder));
+        });
         if (!ApplyCrashRecovery()) ResetAutoCompatibilityAfterUpdate();
         _backend.CompatibilityMode = CompatibilityMode;
         UpdateCodecLists();
@@ -1004,6 +1011,41 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     {
         OutputFolder = path;
         SaveOptions();
+    }
+
+    // ------------------------------------------------------------ Ordner der fertigen Recordings
+
+    /// <summary>Tatsächlich genutzter Ordner der fertigen Schnitte (eigener oder „Recordings“ im Aufnahmeordner).</summary>
+    [ObservableProperty] public partial string RecordingsFolderPath { get; set; } = "";
+
+    public bool HasCustomRecordingsFolder => RecordingsLocation.CustomFolder is not null;
+
+    /// <summary>Eigenen Ordner für die fertigen Schnitte setzen (Einstellungen).</summary>
+    public void SetRecordingsFolder(string path)
+    {
+        _options.RecordingsFolder = path;
+        RecordingsLocation.CustomFolder = path;
+        SaveOptions();
+    }
+
+    /// <summary>Zurück zum Standard: Unterordner „Recordings“ im Aufnahmeordner.</summary>
+    [RelayCommand]
+    private void ResetRecordingsFolder()
+    {
+        _options.RecordingsFolder = null;
+        RecordingsLocation.CustomFolder = null;
+        SaveOptions();
+    }
+
+    [RelayCommand]
+    private void OpenRecordingsFolder()
+    {
+        try
+        {
+            var folder = RecordingsLocation.EnsureFolder();
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) { ShowError(ex.Message); }
     }
 
     // ------------------------------------------------------------ Hilfen

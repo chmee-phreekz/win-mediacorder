@@ -14,6 +14,23 @@ public static class AppVersion
     public static string Name => Get("MrVersionName") ?? "";
     public static string SubVersion => Get("MrSubVersion") ?? "";
 
+    /// <summary>Ersteller aus Version.props (MrAuthor).</summary>
+    public static string Author => Get("MrAuthor") is { Length: > 0 } a ? a : "–";
+
+    /// <summary>Erstellungsdatum des Builds, z.B. "30.11.2026, 14:05".</summary>
+    public static string BuildDate
+    {
+        get
+        {
+            var raw = Get("MrBuildDate");
+            if (string.IsNullOrEmpty(raw)) return "–";
+            return System.DateTime.TryParseExact(raw, "yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var d)
+                ? d.ToString("dd.MM.yyyy, HH:mm")
+                : raw;
+        }
+    }
+
     /// <summary>Anzeige in der Titelleiste.</summary>
     public static string Display => $"{Name} {SubVersion}".Trim();
 }

@@ -77,6 +77,11 @@ public sealed partial class RecordingsPage : Page
 
     // ---------- Server-Link ----------
 
+    /// <summary>„Server-Einstellungen“: zum Einstellungs-Tab wechseln (das Hauptfenster schaltet um).</summary>
+    public event EventHandler? OpenSettingsRequested;
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+
     private async void OverviewQr_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.ServerUrl is { } url)

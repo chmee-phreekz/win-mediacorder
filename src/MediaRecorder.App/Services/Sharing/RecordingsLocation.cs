@@ -6,13 +6,24 @@ using MediaRecorder.Core.Sharing;
 namespace MediaRecorder.App.Services.Sharing;
 
 /// <summary>
-/// Wo die fertigen Schnitte liegen: Unterordner „Recordings“ im Aufnahmeordner der Aufnahmeseite.
-/// Die Aufnahmeseite meldet hier jede Änderung ihres Ordners; Schnitt-Export und Recordings-Seite lesen ihn.
+/// Wo die fertigen Schnitte liegen: ein eigener Ordner (Einstellungen) oder, wenn keiner gewählt ist,
+/// der Unterordner „Recordings“ im Aufnahmeordner. Das Aufnahme-ViewModel meldet hier jede Änderung;
+/// Schnitt-Export und Recordings-Seite lesen den Ordner.
 /// Alle Zugriffe geschehen auf dem UI-Thread.
 /// </summary>
 public static class RecordingsLocation
 {
-    private static string _outputFolder = RecordingSettingsStore.Load().OutputFolder;
+    private static string _outputFolder;
+    private static string? _customFolder;
+
+    static RecordingsLocation()
+    {
+        var options = RecordingSettingsStore.Load();
+        _outputFolder = options.OutputFolder;
+        _customFolder = Normalize(options.RecordingsFolder);
+    }
+
+    private static string? Normalize(string? path) => string.IsNullOrWhiteSpace(path) ? null : path;
 
     /// <summary>Der Recordings-Ordner hat sich geändert (anderer Aufnahmeordner gewählt).</summary>
     public static event EventHandler? Changed;
@@ -31,7 +42,20 @@ public static class RecordingsLocation
         }
     }
 
-    public static string Folder => RecordingLibrary.FolderFor(_outputFolder);
+    /// <summary>Eigener Ordner für die fertigen Schnitte, null = „Recordings“ im Aufnahmeordner.</summary>
+    public static string? CustomFolder
+    {
+        get => _customFolder;
+        set
+        {
+            value = Normalize(value);
+            if (string.Equals(value, _customFolder, StringComparison.OrdinalIgnoreCase)) return;
+            _customFolder = value;
+            Changed?.Invoke(null, EventArgs.Empty);
+        }
+    }
+
+    public static string Folder => _customFolder ?? RecordingLibrary.FolderFor(_outputFolder);
 
     /// <summary>Legt den Ordner bei Bedarf an und gibt ihn zurück.</summary>
     public static string EnsureFolder()
