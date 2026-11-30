@@ -45,6 +45,8 @@ public static class EffectDiagnostics
         sb.AppendLine("Effekt-Diagnose (einmal pro Programmstart):");
         sb.AppendLine($"  Windows: {Environment.OSVersion.VersionString}, 64 Bit: {Environment.Is64BitProcess}");
         sb.AppendLine($"  .NET im Prozess: {RuntimeInformation.FrameworkDescription}");
+        sb.AppendLine($"  .NET-Verzeichnis: {System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory()}" +
+                      $" (self-contained: {(File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll")) ? "ja, Effekte laufen dann in einer zweiten Laufzeit" : "nein")})");
         sb.AppendLine($"  Paket: {(EffectRegistration.IsPackaged ? "ja" : "nein")}, Programmordner: {AppContext.BaseDirectory}");
 
         foreach (var file in new[] { "WinRT.Host.dll", "WinRT.Host.Shim.dll", "WinRT.Host.runtimeconfig.json",

@@ -17,6 +17,8 @@
     <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
     <GenerateAppInstallerFile>false</GenerateAppInstallerFile>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- .NET nicht ins Paket: App und Effekte (WinRT.Host.dll) müssen dieselbe, installierte Laufzeit nutzen. Siehe MSIX-win-x64.pubxml. -->
+    <SelfContained>false</SelfContained>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <EnableMsixTooling>true</EnableMsixTooling>
