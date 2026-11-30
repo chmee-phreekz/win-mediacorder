@@ -73,4 +73,44 @@ public class CompressorTests
         }
         return buf;
     }
+
+    [Fact]
+    public void Bypassed_WithGains_AppliesInputGainAndLift()
+    {
+        // +6 dB Input-Gain und -6 dB Lift heben sich auf; +6/+0 verdoppelt ungefähr.
+        var c = new Compressor(48000) { Settings = new CompressorSettings { ApplyGainsWhenBypassed = true, InputGainDb = 6, GainDb = -6 } };
+        var buf = new float[] { 0.25f, -0.25f };
+        c.Process(buf, 2);
+        Assert.Equal(0.25f, buf[0], 3);
+
+        c.Settings = new CompressorSettings { ApplyGainsWhenBypassed = true, InputGainDb = 20 * Math.Log10(2) };
+        buf = new float[] { 0.25f, -0.25f, 0.9f, 0.1f };
+        c.Process(buf, 2);
+        Assert.Equal(0.5f, buf[0], 3);
+        Assert.Equal(-0.5f, buf[1], 3);
+        Assert.Equal(1f, buf[2]); // Sicherheitsbegrenzung
+    }
+
+    [Fact]
+    public void InputGain_DrivesCompressorHarder()
+    {
+        static double Reduction(double inputGainDb)
+        {
+            var c = new Compressor(48000) { Settings = new CompressorSettings { Enabled = true, ThresholdDb = -20, Ratio = 4, InputGainDb = inputGainDb } };
+            var buf = new float[48000 * 2];
+            for (int i = 0; i < buf.Length; i++) buf[i] = 0.1f; // -20 dBFS
+            c.Process(buf, 2);
+            return c.GainReductionDb;
+        }
+        Assert.True(Reduction(12) < Reduction(0) - 3);
+    }
+
+    [Fact]
+    public void IsActive_OnlyWhenSomethingChangesTheSignal()
+    {
+        Assert.False(new CompressorSettings { ApplyGainsWhenBypassed = true }.IsActive);
+        Assert.False(new CompressorSettings { InputGainDb = 6 }.IsActive); // Schnitt: ohne Kompressor nichts tun
+        Assert.True(new CompressorSettings { ApplyGainsWhenBypassed = true, InputGainDb = 6 }.IsActive);
+        Assert.True(new CompressorSettings { Enabled = true }.IsActive);
+    }
 }

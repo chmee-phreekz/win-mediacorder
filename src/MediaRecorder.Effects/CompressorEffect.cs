@@ -60,7 +60,7 @@ public sealed class CompressorEffect : IBasicAudioEffect
         try
         {
             ApplySettingsIfChanged();
-            if (!_compressor.Settings.Enabled) return;
+            if (!_compressor.Settings.IsActive) return;
             Process(context.InputFrame);
             if (_props is not null) _props[Keys.GainReductionDb] = _compressor.GainReductionDb;
         }
@@ -93,6 +93,8 @@ public sealed class CompressorEffect : IBasicAudioEffect
             ThresholdDb = Get(p, Keys.ThresholdDb, -18),
             Ratio = Get(p, Keys.Ratio, 3),
             GainDb = Get(p, Keys.GainDb, 0),
+            InputGainDb = Get(p, Keys.InputGainDb, 0),
+            ApplyGainsWhenBypassed = p.TryGetValue(Keys.ApplyGainsWhenBypassed, out var g) && g is bool gb && gb,
         };
     }
 
@@ -111,6 +113,8 @@ internal static class Keys
     public const string ThresholdDb = "ThresholdDb";
     public const string Ratio = "Ratio";
     public const string GainDb = "GainDb";
+    public const string InputGainDb = "InputGainDb";
+    public const string ApplyGainsWhenBypassed = "ApplyGainsWhenBypassed";
     public const string Version = "Version";
     public const string GainReductionDb = "GainReductionDb";
 }

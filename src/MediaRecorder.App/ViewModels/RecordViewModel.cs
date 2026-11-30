@@ -201,7 +201,10 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] public partial bool CompressorEnabled { get; set; }
     [ObservableProperty] public partial double CompressorThresholdDb { get; set; } = -18;
     [ObservableProperty] public partial double CompressorRatio { get; set; } = 3;
+    /// <summary>Lift: Verstärkung hinter dem Kompressor (wirkt auch bei ausgeschaltetem Kompressor).</summary>
     [ObservableProperty] public partial double CompressorGainDb { get; set; }
+    /// <summary>Input-Gain: Verstärkung vor dem Kompressor (wirkt auch bei ausgeschaltetem Kompressor).</summary>
+    [ObservableProperty] public partial double InputGainDb { get; set; }
     [ObservableProperty] public partial string GainReductionText { get; set; } = "";
     [ObservableProperty] public partial string? CompressorWarning { get; set; }
     /// <summary>Button „Jetzt registrieren“ zeigen (Effekt nicht registriert, Registrierung möglich).</summary>
@@ -243,6 +246,9 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     public double CompressorMaxRatio => CompressorSettings.MaxRatio;
     public double CompressorMinGain => CompressorSettings.MinGainDb;
     public double CompressorMaxGain => CompressorSettings.MaxGainDb;
+    public double MinInputGain => CompressorSettings.MinInputGainDb;
+    public double MaxInputGain => CompressorSettings.MaxInputGainDb;
+    public string InputGainText => $"{(InputGainDb >= 0 ? "+" : "")}{InputGainDb:0.0} dB";
 
     public string ThresholdText => $"{CompressorThresholdDb:0.0} dB";
     public string RatioText => $"{CompressorRatio:0.0} : 1";
@@ -252,6 +258,14 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     partial void OnCompressorThresholdDbChanged(double value) { OnPropertyChanged(nameof(ThresholdText)); if (!_loading) ApplyCompressor(); }
     partial void OnCompressorRatioChanged(double value) { OnPropertyChanged(nameof(RatioText)); if (!_loading) ApplyCompressor(); }
     partial void OnCompressorGainDbChanged(double value) { OnPropertyChanged(nameof(GainText)); if (!_loading) ApplyCompressor(); }
+    partial void OnInputGainDbChanged(double value) { OnPropertyChanged(nameof(InputGainText)); if (!_loading) ApplyCompressor(); }
+
+    [RelayCommand]
+    private void ResetGains()
+    {
+        InputGainDb = 0;
+        CompressorGainDb = 0;
+    }
 
     private CompressorSettings BuildCompressorSettings() => new CompressorSettings
     {
@@ -259,6 +273,8 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         ThresholdDb = double.IsNaN(CompressorThresholdDb) ? -18 : CompressorThresholdDb,
         Ratio = double.IsNaN(CompressorRatio) ? 3 : CompressorRatio,
         GainDb = double.IsNaN(CompressorGainDb) ? 0 : CompressorGainDb,
+        InputGainDb = double.IsNaN(InputGainDb) ? 0 : InputGainDb,
+        ApplyGainsWhenBypassed = true,
     }.Clamped();
 
     /// <summary>Wirkt sofort: auf den Effekt im Aufnahmepfad und auf die Messung für das VU-Meter.</summary>
@@ -283,7 +299,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     private void UpdateCompressorWarning()
     {
         bool hasAudio = !string.IsNullOrEmpty(SelectedAudioDevice?.Id);
-        bool notActive = CompressorEnabled && hasAudio && !_backend.IsCompressorActive && _backend.CompressorError is not null;
+        bool notActive = BuildCompressorSettings().IsActive && hasAudio && !_backend.IsCompressorActive && _backend.CompressorError is not null;
         bool registered = EffectRegistration.IsRegisteredForThisInstall();
         CanRegisterCompressor = notActive && !registered;
 
@@ -294,12 +310,19 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             ? $"Die LUT wirkt nur in der Vorschau, die Aufnahme bleibt unverändert. ({_backend.LutEffectError})"
             : "Die Effekte müssen einmalig in Windows registriert werden (Adminrechte), damit die LUT auch auf die Aufnahme wirkt. Bis dahin wirkt sie nur in der Vorschau.";
 
-        if (!notActive) { CompressorWarning = null; return; }
+        if (!notActive)
+        {
+            // Effekt war beim Start der Aufnahme nicht nötig und wird währenddessen nicht nachträglich eingebaut.
+            CompressorWarning = IsRecording && BuildCompressorSettings().IsActive && hasAudio && !_backend.IsCompressorActive && !CompatibilityMode
+                ? "Input-Gain, Kompressor und Lift wirken erst ab der nächsten Aufnahme (die laufende Aufnahme bleibt unbearbeitet)."
+                : null;
+            return;
+        }
         CompressorWarning = registered
-            ? "Der Kompressor konnte nicht in die Aufnahme eingebunden werden. Das VU-Meter zeigt das komprimierte Signal, " +
-              $"die Datei wird aber unkomprimiert aufgenommen. ({_backend.CompressorError})"
-            : "Der Kompressor muss einmalig in Windows registriert werden (Adminrechte), damit er auch auf die Aufnahme wirkt. " +
-              "Bis dahin zeigt nur das VU-Meter das komprimierte Signal.";
+            ? "Input-Gain, Kompressor und Lift konnten nicht in die Aufnahme eingebunden werden. Das VU-Meter zeigt das bearbeitete Signal, " +
+              $"die Datei wird aber unbearbeitet aufgenommen. ({_backend.CompressorError})"
+            : "Der Audioeffekt muss einmalig in Windows registriert werden (Adminrechte), damit Input-Gain, Kompressor und Lift " +
+              "auch auf die Aufnahme wirken. Bis dahin zeigt nur das VU-Meter das bearbeitete Signal.";
     }
 
     private void LoadCompressor(CompressorSettings c)
@@ -309,6 +332,8 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         CompressorThresholdDb = s.ThresholdDb;
         CompressorRatio = s.Ratio;
         CompressorGainDb = s.GainDb;
+        InputGainDb = s.InputGainDb;
+        s = s with { ApplyGainsWhenBypassed = true };
         _backend.SetCompressor(s);
         _meter.Compressor.Settings = s;
     }
@@ -910,8 +935,8 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
                       "Bitte das Audiogerät neu wählen oder „Kein Ton“ einstellen, wenn ohne Ton aufgenommen werden soll.");
             return;
         }
-        if (wantsAudio && CompressorEnabled && !_backend.IsCompressorActive)
-            InfoMessage = "Aufnahme läuft ohne Kompressor: Der Ton wird unbearbeitet aufgenommen.";
+        if (wantsAudio && BuildCompressorSettings().IsActive && !_backend.IsCompressorActive)
+            InfoMessage = "Aufnahme läuft ohne Input-Gain, Kompressor und Lift: Der Ton wird unbearbeitet aufgenommen.";
 
         try
         {
@@ -938,6 +963,9 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         UpdateClock();
         if (path is not null) InfoMessage = $"Gespeichert: {path}";
         UpdateFreeSpace();
+        // Während der Aufnahme eingeschaltete Gains/Kompressor jetzt einbinden (nie während der Aufnahme umbauen).
+        _backend.SetCompressor(BuildCompressorSettings());
+        UpdateCompressorWarning();
     }
 
     private bool CanPause() => IsRecording;
