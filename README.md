@@ -1,6 +1,6 @@
 # MediaRecorder für Windows
 
-**Aktuelle Version: Agora 1.64**
+**Aktuelle Version: Agora 1.65**
 
 WinUI-3-Anwendung (C#, Dark Mode) zum Aufnehmen und einfachen Schneiden von Video.
 

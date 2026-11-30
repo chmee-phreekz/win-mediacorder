@@ -133,6 +133,13 @@
                         <ToggleSwitch Header="Kompatibilitätsmodus" OnContent="An (wie Kamera-App)" OffContent="Aus"
                                       IsOn="{x:Bind ViewModel.CompatibilityMode, Mode=TwoWay}"
                                       ToolTipService.ToolTip="Für Geräte, die sonst abstürzen: Standardformat des Geräts, keine Effekte, keine Pegelanzeige." />
+                        <InfoBar Severity="Warning" IsClosable="False" Title="Kompatibilitätsmodus aktiv"
+                                 IsOpen="{x:Bind ViewModel.CompatibilityMode, Mode=OneWay}"
+                                 Message="Standardformat des Geräts, ohne LUT, Kompressor und VU-Meter.">
+                            <InfoBar.ActionButton>
+                                <Button Content="Ausschalten" Command="{x:Bind ViewModel.DisableCompatibilityModeCommand}" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                     </StackPanel>
                 </Border>
 
