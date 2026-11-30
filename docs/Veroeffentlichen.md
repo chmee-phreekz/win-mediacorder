@@ -25,6 +25,9 @@ Windows installiert nur signierte MSIX-Pakete, deren Zertifikat der Rechner vert
 - `certs\MediaRecorder.pfx` ist der private Schlüssel zum Signieren. **Nicht weitergeben**, er liegt bewusst nicht im Git
   (`.gitignore`). Das Passwort `MediaRecorder` steht im Profil; es schützt nur dieses Entwicklerzertifikat.
 - `certs\MediaRecorder.cer` ist der öffentliche Teil und kommt auf die Zielrechner.
+- Signiert wird per Fingerabdruck aus „Eigene Zertifikate“ (CurrentUser\My). `Build-Msix.ps1` importiert die `.pfx`
+  dort bei Bedarf und prüft am Ende, ob das Paket wirklich signiert ist. Hintergrund: Liest das Paketierungs-Tool die
+  `.pfx` direkt, scheitert es an mit AES256 exportierten Dateien (Warnungen APPX0105/APPX0107, Paket unsigniert).
 - Wer das Zertifikat verliert, erzeugt mit `-Force` ein neues. Zielrechner brauchen dann einmal die neue `.cer`.
 - Für eine Verteilung an Fremde besser ein gekauftes Code-Signing-Zertifikat verwenden und `Publisher` sowie
   `PackageCertificateKeyFile`/`PackageCertificatePassword` im Profil anpassen.
@@ -52,3 +55,11 @@ Einstellungen bleiben erhalten.
 Die Paketversion (`Identity Version` in `Package.appxmanifest`) folgt der Subversion aus `Version.props`
 (1.52 → 1.52.0.0). Windows aktualisiert ein installiertes Paket nur mit einer höheren Version.
 Der Build warnt, wenn beide nicht zusammenpassen.
+
+## Build-Warnung CS8785 (MediaRecorder.Effects)
+
+„Generator 'SourceGenerator' failed … Win32Exception 'Incorrect function'“ heißt: `cswinrt.exe` ist mit Code 1
+abgebrochen. Dann fehlt der Effekt-Komponente der WinRT-Code samt Aktivierungsfabrik, und kein Effekt lässt sich
+aktivieren (0x80040150). Seit Agora 1.61 nimmt der Build die Windows-Metadaten aus dem NuGet-Paket statt aus einem
+installierten Windows SDK der Version 10.0.19041. Tritt die Warnung trotzdem auf, steht die Ausgabe von
+`cswinrt.exe` in `src\MediaRecorder.Effects\obj\x64\Release\net8.0-windows10.0.19041.0\Generated Files\log.txt`.
