@@ -33,7 +33,8 @@ public sealed class EffectDroppedEventArgs(Guid clipId, EffectTool tool, bool at
 
 /// <summary>
 /// Timeline mit drei Spuren (V2 oben, V1 darunter, A1 = reine Audiospur unten) mit Zeitlineal, Abspielkopf, In/Out-Bereich,
-/// Verschieben (auch zwischen V1 und V2; Audio bleibt auf A1), Kanten-Trimmen, Einrasten, Zoom (Strg+Mausrad) und Drag &amp; Drop aus dem Medienpool.
+/// Verschieben (auch zwischen V1 und V2; Audio bleibt auf A1), Kanten-Trimmen, Einrasten, Zoom (Strg+Mausrad), Drag &amp; Drop aus dem Medienpool
+/// und Marker-Fähnchen im Lineal (anklicken = auswählen und hinspringen, Rechtsklick = Farbe/Löschen).
 /// Reines Code-Control: zeichnet bei jeder Modelländerung neu; der Abspielkopf wird separat und billig aktualisiert.
 /// </summary>
 public sealed class TimelineControl : UserControl
@@ -51,6 +52,18 @@ public sealed class TimelineControl : UserControl
     private const double EdgeGrab = 7;
     private const double SnapPixels = 8;
     private const double MinPps = 2, MaxPps = 800;
+    private const double FlagWidth = 11, FlagHeight = 9, FlagGrab = 7;
+
+    /// <summary>Fähnchenfarben, Index = <see cref="TimelineMarker.ColorIndex"/>.</summary>
+    public static readonly (string Name, Color Color)[] MarkerColors =
+    [
+        ("Gelb", Color.FromArgb(255, 250, 204, 21)),
+        ("Orange", Color.FromArgb(255, 249, 115, 22)),
+        ("Rot", Color.FromArgb(255, 239, 68, 68)),
+        ("Pink", Color.FromArgb(255, 236, 72, 153)),
+        ("Cyan", Color.FromArgb(255, 34, 211, 238)),
+        ("Grün", Color.FromArgb(255, 74, 222, 128)),
+    ];
     private static readonly TimeSpan TailPadding = TimeSpan.FromSeconds(30);
 
     private readonly ScrollViewer _scroll;
@@ -65,6 +78,8 @@ public sealed class TimelineControl : UserControl
     private TimeSpan _playhead;
     private Guid? _selected;
     private TimeSpan? _in, _out;
+    private MarkerList? _markers;
+    private Guid? _selectedMarker;
 
     private enum DragMode { None, Scrub, Move, TrimLeft, TrimRight }
     private DragMode _mode;
@@ -144,6 +159,10 @@ public sealed class TimelineControl : UserControl
     public event EventHandler<EffectDroppedEventArgs>? EffectDropped;
     /// <summary>Liefert das Kontextmenü (Rechtsklick) für einen Clip, z. B. Effekte bearbeiten/entfernen.</summary>
     public Func<TimelineClip, MenuFlyout?>? ClipMenuProvider { get; set; }
+    /// <summary>Ein Marker-Fähnchen wurde angeklickt (null = Auswahl aufgehoben).</summary>
+    public event EventHandler<Guid?>? MarkerClicked;
+    /// <summary>Kontextmenü (Rechtsklick) für ein Marker-Fähnchen.</summary>
+    public Func<TimelineMarker, MenuFlyout?>? MarkerMenuProvider { get; set; }
     /// <summary>Hinweis für den Nutzer, z. B. wenn eine Zielposition belegt ist.</summary>
     public event EventHandler<string>? EditRejected;
 
@@ -158,6 +177,26 @@ public sealed class TimelineControl : UserControl
             Rebuild();
         }
     }
+
+    public MarkerList? Markers
+    {
+        get => _markers;
+        set
+        {
+            if (_markers is not null) _markers.Changed -= OnMarkersChanged;
+            _markers = value;
+            if (_markers is not null) _markers.Changed += OnMarkersChanged;
+            Rebuild();
+        }
+    }
+
+    public Guid? SelectedMarkerId
+    {
+        get => _selectedMarker;
+        set { if (_selectedMarker == value) return; _selectedMarker = value; Rebuild(); }
+    }
+
+    private void OnMarkersChanged(object? sender, EventArgs e) => Rebuild();
 
     /// <summary>Liefert die Wellenform eines Mediums (null = noch nicht berechnet oder kein Ton).</summary>
     public Func<Guid, Waveform?>? WaveformProvider { get; set; }
@@ -255,6 +294,8 @@ public sealed class TimelineControl : UserControl
                 DrawClip(clip);
         }
 
+        DrawMarkers(height);
+
         _dropHint.Visibility = Visibility.Collapsed;
         _canvas.Children.Add(_dropHint);
         _playheadLine.Height = height;
@@ -313,6 +354,54 @@ public sealed class TimelineControl : UserControl
             if (marker is { } m)
                 Place(new Rectangle { Width = 2, Height = height, Fill = new SolidColorBrush(accent), IsHitTestVisible = false }, X(m) - 1, 0);
         }
+    }
+
+    /// <summary>Fähnchen im Lineal, darunter eine dünne Linie in der Markerfarbe durch alle Spuren.</summary>
+    private void DrawMarkers(double height)
+    {
+        if (_markers is null) return;
+        foreach (var m in _markers.All)
+        {
+            var color = MarkerColors[Math.Clamp(m.ColorIndex, 0, MarkerColors.Length - 1)].Color;
+            bool selected = m.Id == _selectedMarker;
+            double x = X(m.Time);
+
+            Place(new Rectangle
+            {
+                Width = 1,
+                Height = height - RulerHeight,
+                Fill = new SolidColorBrush(Color.FromArgb(selected ? (byte)200 : (byte)110, color.R, color.G, color.B)),
+                IsHitTestVisible = false,
+            }, x, RulerHeight);
+
+            // Fahnenstange vom Lineal-Oberrand bis zur ersten Spur, Fahne oben rechts daran.
+            Place(new Rectangle { Width = 2, Height = RulerHeight - 2, Fill = new SolidColorBrush(color), IsHitTestVisible = false }, x - 1, 2);
+            var flag = new Polygon
+            {
+                Points = { new Point(0, 0), new Point(FlagWidth, FlagHeight / 2), new Point(0, FlagHeight) },
+                Fill = new SolidColorBrush(color),
+                Stroke = selected ? new SolidColorBrush(Colors.White) : null,
+                StrokeThickness = selected ? 1.5 : 0,
+                IsHitTestVisible = false,
+            };
+            Place(flag, x + 1, 2);
+        }
+    }
+
+    /// <summary>Marker, dessen Fähnchen unter dem Punkt liegt (nur im Lineal).</summary>
+    private TimelineMarker? HitMarker(Point p)
+    {
+        if (_markers is null || p.Y >= RulerHeight) return null;
+        TimelineMarker? best = null;
+        double bestDist = double.MaxValue;
+        foreach (var m in _markers.All)
+        {
+            double x = X(m.Time);
+            if (p.X < x - FlagGrab || p.X > x + FlagWidth + 2) continue;
+            double d = Math.Abs(p.X - x);
+            if (d < bestDist) { best = m; bestDist = d; }
+        }
+        return best;
     }
 
     private void DrawClip(TimelineClip clip)
@@ -464,6 +553,15 @@ public sealed class TimelineControl : UserControl
     {
         if (_timeline is null) return;
         var pt = e.GetCurrentPoint(_canvas);
+        if ((pt.Properties.IsLeftButtonPressed || pt.Properties.IsRightButtonPressed) && HitMarker(pt.Position) is { } marker)
+        {
+            Focus(FocusState.Pointer);
+            SelectMarker(marker.Id);
+            if (pt.Properties.IsRightButtonPressed && MarkerMenuProvider?.Invoke(marker) is { } markerMenu)
+                markerMenu.ShowAt(_canvas, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = pt.Position });
+            e.Handled = true;
+            return;
+        }
         if (pt.Properties.IsRightButtonPressed && pt.Position.Y >= RulerHeight && HitClip(pt.Position, out var menuClip, out _))
         {
             Select(menuClip.Id);
@@ -491,6 +589,7 @@ public sealed class TimelineControl : UserControl
         }
 
         if (p.Y >= RulerHeight) Select(null);
+        SelectMarker(null);
         _mode = DragMode.Scrub;
         Scrub(p.X);
     }
@@ -502,7 +601,8 @@ public sealed class TimelineControl : UserControl
         {
             case DragMode.None:
                 ProtectedCursor = InputSystemCursor.Create(
-                    p.Y >= RulerHeight && HitClip(p, out _, out var edge) && edge != 0
+                    HitMarker(p) is not null ? InputSystemCursorShape.Hand
+                    : p.Y >= RulerHeight && HitClip(p, out _, out var edge) && edge != 0
                         ? InputSystemCursorShape.SizeWestEast
                         : InputSystemCursorShape.Arrow);
                 return;
@@ -727,6 +827,14 @@ public sealed class TimelineControl : UserControl
         SelectionChanged?.Invoke(this, id);
     }
 
+    private void SelectMarker(Guid? id)
+    {
+        if (_selectedMarker == id && id is null) return;
+        _selectedMarker = id;
+        Rebuild();
+        MarkerClicked?.Invoke(this, id);
+    }
+
     private void Scrub(double x)
     {
         var t = Timecode.SnapToFrame(T(Math.Max(0, x)), FrameRate);
@@ -768,7 +876,9 @@ public sealed class TimelineControl : UserControl
     private TimeSpan SnapTime(TimeSpan t, Guid? ignore)
     {
         var framed = Timecode.SnapToFrame(t < TimeSpan.Zero ? TimeSpan.Zero : t, FrameRate);
-        return _timeline?.Snap(framed, TimeSpan.FromSeconds(SnapPixels / _pps), ignore, _playhead) ?? framed;
+        // Einrasten auch am Abspielkopf und an Markern.
+        TimeSpan[] extra = _markers is { Count: > 0 } ? [_playhead, .. _markers.All.Select(m => m.Time)] : [_playhead];
+        return _timeline?.Snap(framed, TimeSpan.FromSeconds(SnapPixels / _pps), ignore, extra) ?? framed;
     }
 
     /// <summary>Spuren von oben nach unten: V2, V1, A1.</summary>

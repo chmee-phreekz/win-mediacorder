@@ -282,11 +282,11 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Spacing="4">
-                <Button Style="{StaticResource ToolButton}" Command="{x:Bind ViewModel.SplitCommand}" ToolTipService.ToolTip="Am Abspielkopf teilen (S). Ohne Auswahl: alle Spuren">
+                <Button Style="{StaticResource ToolButton}" Command="{x:Bind ViewModel.SplitCommand}" ToolTipService.ToolTip="Am Abspielkopf teilen (C). Ohne Auswahl: alle Spuren">
                     <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8C6;" FontSize="14" /><TextBlock Text="Teilen" /></StackPanel>
                 </Button>
                 <Button Style="{StaticResource ToolButton}" Command="{x:Bind ViewModel.DeleteClipCommand}" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
-                        ToolTipService.ToolTip="Clip entfernen, Lücke bleibt (Entf)">
+                        ToolTipService.ToolTip="Clip entfernen, Lücke bleibt (Entf; ist ein Marker angeklickt, wird er gelöscht)">
                     <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE74D;" FontSize="14" /><TextBlock Text="Entfernen" /></StackPanel>
                 </Button>
                 <Button Style="{StaticResource ToolButton}" Command="{x:Bind ViewModel.RippleDeleteClipCommand}" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
@@ -295,7 +295,7 @@
                 </Button>
                 <ToggleButton Padding="10,6" MinWidth="40" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}"
                               IsChecked="{x:Bind ViewModel.IsSelectedClipMuted, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleMuteCommand}"
-                              ToolTipService.ToolTip="Ton des Clips stumm schalten (M)">
+                              ToolTipService.ToolTip="Ton des Clips stumm schalten (Umschalt+M)">
                     <FontIcon Glyph="&#xE74F;" FontSize="14" />
                 </ToggleButton>
             </StackPanel>
@@ -313,6 +313,10 @@
                 </Button>
                 <Button Style="{StaticResource ToolButton}" Command="{x:Bind ViewModel.ClearRangeCommand}" ToolTipService.ToolTip="Bereich aufheben">
                     <FontIcon Glyph="&#xE894;" FontSize="12" />
+                </Button>
+                <Button Style="{StaticResource ToolButton}" Command="{x:Bind ViewModel.AddMarkerCommand}" Margin="12,0,0,0"
+                        ToolTipService.ToolTip="Marker am Abspielkopf setzen (M). Fähnchen anklicken = hinspringen, Entf = löschen, Rechtsklick = Farbe. Umschalt+←/→ springt zwischen Markern">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE7C1;" FontSize="14" /><TextBlock Text="Marker" /></StackPanel>
                 </Button>
                 <TextBlock Text="{x:Bind ViewModel.RangeText, Mode=OneWay}" VerticalAlignment="Center" Margin="8,0,0,0"
                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

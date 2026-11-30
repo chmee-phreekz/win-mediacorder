@@ -9,16 +9,22 @@
 | Audiospur A1 | Eigene Spur nur für Audiodateien (MP3, WAV, M4A, AAC, WMA, FLAC), z. B. Musik oder Sprecher. Audio landet immer auf A1, Videos und Bilder nie. Der Ton von A1 wird mit dem Ton der Videoclips gemischt |
 | Verschieben | Clip ziehen, auch zwischen V1 und V2 (Audioclips bleiben auf A1); rastet an Clipkanten, 0 und Abspielkopf ein |
 | Trimmen | Linke/rechte Clipkante ziehen (begrenzt durch Quelllänge und Nachbarclips) |
-| Teilen | S oder „Teilen“: ausgewählter Clip am Abspielkopf, ohne Auswahl alle Spuren |
-| Entfernen | Entf (Lücke bleibt), Umschalt+Entf (Lücke schließt sich) |
+| Teilen (Schere) | C oder „Teilen“: ausgewählter Clip am Abspielkopf, ohne Auswahl alle Spuren |
+| Entfernen | Entf (Lücke bleibt), Umschalt+Entf (Lücke schließt sich). Ist ein Marker angeklickt, löscht Entf den Marker |
+| In-/Out-Punkt | I = In-Punkt, O = Out-Punkt am Abspielkopf |
 | Teil ausschneiden | I / O setzen, dann X oder „Bereich ausschneiden“: schneidet auf allen Spuren (inkl. A1) und schließt die Lücke |
-| Stumm | M schaltet den Ton des ausgewählten Clips stumm (Wellenform wird blass) |
+| Marker | M setzt ein farbiges Fähnchen am Abspielkopf (Farbe wechselt reihum). Fähnchen anklicken = auswählen und hinspringen, Entf = löschen, Rechtsklick = Farbe ändern oder löschen. Umschalt+← / → springt zum vorherigen/nächsten Marker. Clips rasten an Markern ein |
+| Stumm | Umschalt+M schaltet den Ton des ausgewählten Clips stumm (Wellenform wird blass) |
 | Medium entfernen | Papierkorb im Medienpool oder Rechtsklick. Clips auf der Timeline werden nach Rückfrage mit entfernt, der Rückgängig-Verlauf wird bereinigt |
-| Wiedergabe | Leertaste, ← / → ein Bild, Pos1 / Ende |
+| Wiedergabe | Leertaste startet/stoppt die Wiedergabe, und nur das: auch wenn gerade ein Knopf oder eine Liste den Fokus hat. ← / → ein Bild, Pos1 / Ende |
 | Rückgängig | Strg+Z, Strg+Y bzw. Strg+Umschalt+Z (200 Schritte) |
 | Zoom | Strg+Mausrad, Zoom-Regler, „Ganze Timeline zeigen“ |
 | Export | Strg+E oder „Exportieren“ |
 | Effekte | Symbol links neben der Timeline auf einen Clip ziehen (siehe unten). Rechtsklick auf den Clip: Dauer ändern, Effekt entfernen |
+
+Alle Tastenkürzel ruhen, solange in ein Textfeld getippt wird oder ein Dialog (z. B. Export) offen ist.
+
+Marker gehören nicht zum Rückgängig-Verlauf (Strg+Z stellt keine gelöschten Marker wieder her). Beim Ausschneiden eines Bereichs (X) entfallen Marker darin, spätere rücken mit nach vorn. Marker werden nicht exportiert und noch nicht mit einem Projekt gespeichert.
 
 ## Effekte
 

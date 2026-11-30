@@ -128,12 +128,16 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
     private bool _loading;
 
     public Timeline Timeline { get; } = new();
+    /// <summary>Marker-Fähnchen in der Zeitleiste (Taste M).</summary>
+    public MarkerList Markers { get; } = new();
     public ObservableCollection<MediaAssetItem> Assets { get; } = new();
     public IReadOnlyList<ProjectFormat> Formats => ProjectFormat.All;
     public MediaPlayer Player => _preview.Player;
 
     [ObservableProperty] public partial MediaAssetItem? SelectedAsset { get; set; }
     [ObservableProperty] public partial Guid? SelectedClipId { get; set; }
+    /// <summary>Angeklickter Marker; Entf löscht dann den Marker statt eines Clips.</summary>
+    [ObservableProperty] public partial Guid? SelectedMarkerId { get; set; }
     [ObservableProperty] public partial TimeSpan Playhead { get; set; }
     [ObservableProperty] public partial TimeSpan? InPoint { get; set; }
     [ObservableProperty] public partial TimeSpan? OutPoint { get; set; }
@@ -182,7 +186,19 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
     partial void OnErrorMessageChanged(string? value) => OnPropertyChanged(nameof(HasError));
     partial void OnInfoMessageChanged(string? value) => OnPropertyChanged(nameof(HasInfo));
     partial void OnIsExportingChanged(bool value) => OnPropertyChanged(nameof(CanExport));
-    partial void OnSelectedClipIdChanged(Guid? value) => NotifyEditState();
+    partial void OnSelectedClipIdChanged(Guid? value)
+    {
+        if (value is not null) SelectedMarkerId = null;
+        NotifyEditState();
+    }
+
+    partial void OnSelectedMarkerIdChanged(Guid? value)
+    {
+        if (value is not null) SelectedClipId = null;
+        OnPropertyChanged(nameof(HasMarkerSelection));
+    }
+
+    public bool HasMarkerSelection => SelectedMarkerId is not null;
     partial void OnInPointChanged(TimeSpan? value) => NotifyRange();
     partial void OnOutPointChanged(TimeSpan? value) => NotifyRange();
     partial void OnSelectedAssetChanged(MediaAssetItem? value) => NotifyEditState();
@@ -342,6 +358,14 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
             SelectedClipId = ids[0];
     }
 
+    /// <summary>Entf: löscht den angeklickten Marker, sonst den ausgewählten Clip (Lücke bleibt).</summary>
+    [RelayCommand]
+    private void DeleteSelection()
+    {
+        if (SelectedMarkerId is not null) DeleteMarker();
+        else DeleteClip();
+    }
+
     [RelayCommand]
     private void DeleteClip()
     {
@@ -374,8 +398,10 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
             return;
         }
         var start = InPoint!.Value;
-        if (Timeline.CutRange(start, OutPoint!.Value))
+        var end = OutPoint!.Value;
+        if (Timeline.CutRange(start, end))
         {
+            Markers.CutRange(start, end);
             ClearRange();
             Seek(start);
         }
@@ -386,6 +412,49 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
     {
         if (SelectedClipId is { } id && Timeline.Find(id) is { } c)
             Timeline.SetAudioMuted(id, !c.AudioMuted);
+    }
+
+    // ---------- Marker ----------
+
+    /// <summary>M: Marker am Abspielkopf setzen. Liegt dort schon einer, wird er nur ausgewählt.</summary>
+    [RelayCommand]
+    private void AddMarker()
+    {
+        var marker = Markers.Add(Timecode.SnapToFrame(Playhead, Format.FrameRate), out bool added);
+        SelectedMarkerId = marker.Id;
+        if (!added) InfoMessage = "An dieser Stelle liegt bereits ein Marker.";
+    }
+
+    [RelayCommand]
+    private void DeleteMarker()
+    {
+        if (SelectedMarkerId is { } id && Markers.Remove(id)) SelectedMarkerId = null;
+    }
+
+    public void DeleteMarker(Guid id)
+    {
+        if (Markers.Remove(id) && SelectedMarkerId == id) SelectedMarkerId = null;
+    }
+
+    public void SetMarkerColor(Guid id, int colorIndex) => Markers.SetColor(id, colorIndex);
+
+    /// <summary>Marker angeklickt: auswählen und den Abspielkopf dorthin setzen.</summary>
+    public void SelectMarker(Guid? id)
+    {
+        SelectedMarkerId = id;
+        if (id is { } m && Markers.Find(m) is { } marker) Seek(marker.Time);
+    }
+
+    [RelayCommand]
+    private void GoToPreviousMarker()
+    {
+        if (Markers.Previous(Playhead) is { } m) SelectMarker(m.Id);
+    }
+
+    [RelayCommand]
+    private void GoToNextMarker()
+    {
+        if (Markers.Next(Playhead) is { } m) SelectMarker(m.Id);
     }
 
     public bool CanUndo => Timeline.CanUndo;

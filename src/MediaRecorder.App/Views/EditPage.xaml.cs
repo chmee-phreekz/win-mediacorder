@@ -9,6 +9,7 @@ using MediaRecorder.App.Services.Editing;
 using MediaRecorder.App.ViewModels;
 using MediaRecorder.Core.Editing;
 using MediaRecorder.Core.Video;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -40,6 +41,9 @@ public sealed partial class EditPage : Page
         TimelineView.EditRejected += (_, msg) => ViewModel.InfoMessage = msg;
         TimelineView.EffectDropped += async (_, e) => await ApplyEffectAsync(e);
         TimelineView.ClipMenuProvider = BuildClipMenu;
+        TimelineView.Markers = ViewModel.Markers;
+        TimelineView.MarkerClicked += (_, id) => ViewModel.SelectMarker(id);
+        TimelineView.MarkerMenuProvider = BuildMarkerMenu;
         ApplyZoom(ZoomSlider.Value);
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
@@ -61,6 +65,9 @@ public sealed partial class EditPage : Page
                 break;
             case nameof(EditViewModel.SelectedClipId):
                 TimelineView.SelectedClipId = ViewModel.SelectedClipId;
+                break;
+            case nameof(EditViewModel.SelectedMarkerId):
+                TimelineView.SelectedMarkerId = ViewModel.SelectedMarkerId;
                 break;
             case nameof(EditViewModel.InPoint):
             case nameof(EditViewModel.OutPoint):
@@ -229,6 +236,43 @@ public sealed partial class EditPage : Page
     private static readonly double[] EffectDurations = [0.5, 1, 2, 3, 5];
 
     /// <summary>Rechtsklick auf einen Clip: Effekte anpassen oder entfernen.</summary>
+    private MenuFlyout BuildMarkerMenu(TimelineMarker marker)
+    {
+        var menu = new MenuFlyout();
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = $"Marker bei {Timecode.Format(marker.Time, ViewModel.Format.FrameRate)}",
+            IsEnabled = false,
+        });
+        menu.Items.Add(new MenuFlyoutSeparator());
+
+        var colors = new MenuFlyoutSubItem { Text = "Farbe", Icon = new FontIcon { Glyph = "\uE790" } };
+        for (int i = 0; i < TimelineControl.MarkerColors.Length; i++)
+        {
+            int index = i;
+            var (name, color) = TimelineControl.MarkerColors[i];
+            var item = new ToggleMenuFlyoutItem
+            {
+                Text = name,
+                IsChecked = marker.ColorIndex == index,
+                Icon = new FontIcon { Glyph = "\uEA3B", Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(color) },
+            };
+            item.Click += (_, _) => ViewModel.SetMarkerColor(marker.Id, index);
+            colors.Items.Add(item);
+        }
+        menu.Items.Add(colors);
+
+        var delete = new MenuFlyoutItem
+        {
+            Text = "Marker löschen",
+            Icon = new FontIcon { Glyph = "\uE74D" },
+            KeyboardAcceleratorTextOverride = "Entf",
+        };
+        delete.Click += (_, _) => ViewModel.DeleteMarker(marker.Id);
+        menu.Items.Add(delete);
+        return menu;
+    }
+
     private MenuFlyout BuildClipMenu(TimelineClip clip)
     {
         var menu = new MenuFlyout();
@@ -343,14 +387,20 @@ public sealed partial class EditPage : Page
 
     private void RegisterShortcuts()
     {
-        Add(VirtualKey.Space, VirtualKeyModifiers.None, () => ViewModel.PlayPauseCommand.Execute(null));
-        Add(VirtualKey.S, VirtualKeyModifiers.None, () => ViewModel.SplitCommand.Execute(null));
-        Add(VirtualKey.Delete, VirtualKeyModifiers.None, () => ViewModel.DeleteClipCommand.Execute(null));
+        // Leertaste: ausschließlich Wiedergabe/Pause. Der Hauptweg ist PreviewKeyDown (siehe unten), damit ein
+        // fokussierter Knopf, eine Liste oder ein Auswahlfeld die Taste nicht für sich nimmt. Der Beschleuniger
+        // greift, wenn der Fokus gerade außerhalb der Seite liegt (z. B. auf dem Navigationsmenü).
+        Add(VirtualKey.Space, VirtualKeyModifiers.None, TogglePlayFromSpace);
+        Add(VirtualKey.C, VirtualKeyModifiers.None, () => ViewModel.SplitCommand.Execute(null));
+        Add(VirtualKey.Delete, VirtualKeyModifiers.None, () => ViewModel.DeleteSelectionCommand.Execute(null));
         Add(VirtualKey.Delete, VirtualKeyModifiers.Shift, () => ViewModel.RippleDeleteClipCommand.Execute(null));
         Add(VirtualKey.I, VirtualKeyModifiers.None, () => ViewModel.SetInPointCommand.Execute(null));
         Add(VirtualKey.O, VirtualKeyModifiers.None, () => ViewModel.SetOutPointCommand.Execute(null));
         Add(VirtualKey.X, VirtualKeyModifiers.None, () => ViewModel.CutRangeCommand.Execute(null));
-        Add(VirtualKey.M, VirtualKeyModifiers.None, () => ViewModel.ToggleMuteCommand.Execute(null));
+        Add(VirtualKey.M, VirtualKeyModifiers.None, () => ViewModel.AddMarkerCommand.Execute(null));
+        Add(VirtualKey.M, VirtualKeyModifiers.Shift, () => ViewModel.ToggleMuteCommand.Execute(null));
+        Add(VirtualKey.Left, VirtualKeyModifiers.Shift, () => ViewModel.GoToPreviousMarkerCommand.Execute(null));
+        Add(VirtualKey.Right, VirtualKeyModifiers.Shift, () => ViewModel.GoToNextMarkerCommand.Execute(null));
         Add(VirtualKey.Left, VirtualKeyModifiers.None, () => ViewModel.StepBackCommand.Execute(null));
         Add(VirtualKey.Right, VirtualKeyModifiers.None, () => ViewModel.StepForwardCommand.Execute(null));
         Add(VirtualKey.Home, VirtualKeyModifiers.None, () => ViewModel.GoToStartCommand.Execute(null));
@@ -361,6 +411,51 @@ public sealed partial class EditPage : Page
         Add(VirtualKey.I, VirtualKeyModifiers.Control, () => _ = PickAndImportAsync());
         Add(VirtualKey.E, VirtualKeyModifiers.Control, () => _ = ShowExportAsync());
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+
+        PreviewKeyDown += OnPreviewKeyDown;
+        PreviewKeyUp += OnPreviewKeyUp;
+    }
+
+    private long _lastSpaceToggle;
+
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Space || ShortcutsBlocked()) return;
+        if (InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)
+            || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)
+            || InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+            return;
+        e.Handled = true; // kein Klick auf den fokussierten Knopf, keine Listenauswahl
+        if (e.KeyStatus.WasKeyDown) return; // gehaltene Taste nicht wiederholt umschalten
+        TogglePlayFromSpace();
+    }
+
+    private void OnPreviewKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        // Knöpfe lösen bei Leertaste erst beim Loslassen aus: auch das abfangen.
+        if (e.Key == VirtualKey.Space && !ShortcutsBlocked()) e.Handled = true;
+    }
+
+    private void TogglePlayFromSpace()
+    {
+        // Doppelte Auslösung (PreviewKeyDown und Beschleuniger für denselben Tastendruck) vermeiden.
+        long now = Environment.TickCount64;
+        if (now - _lastSpaceToggle < 150) return;
+        _lastSpaceToggle = now;
+        ViewModel.PlayPauseCommand.Execute(null);
+    }
+
+    /// <summary>
+    /// Tastenkürzel ruhen, solange in ein Textfeld getippt wird oder ein Dialog (z. B. Export) offen ist.
+    /// </summary>
+    private bool ShortcutsBlocked()
+    {
+        if (XamlRoot is null) return true;
+        if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or NumberBox or AutoSuggestBox or PasswordBox or RichEditBox)
+            return true;
+        foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot))
+            if (popup.Child is ContentDialog) return true;
+        return false;
     }
 
     private void Add(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
@@ -368,8 +463,8 @@ public sealed partial class EditPage : Page
         var acc = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
         acc.Invoked += (_, args) =>
         {
-            // Tastenkürzel nicht auslösen, während in ein Textfeld getippt wird.
-            if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or NumberBox or AutoSuggestBox) return;
+            // Tastenkürzel nicht auslösen, während in ein Textfeld getippt wird oder ein Dialog offen ist.
+            if (ShortcutsBlocked()) return;
             args.Handled = true;
             action();
         };
