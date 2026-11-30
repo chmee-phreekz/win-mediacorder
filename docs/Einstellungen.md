@@ -26,3 +26,23 @@ Gesperrt: Geräte, Format, Kompatibilitätsmodus, Codec, Speicherorte. Bedienbar
 - **Aufnahme:** Vorschau, VU-Meter, Transportleiste und ein Schnellzugriff: Video- und Audiogerät, LUT ein/aus,
   Input-Gain, Kompressor ein/aus, Lift, Kurzfassung von Format und Ziel. Zahnrad und „Ändern…“ öffnen den Einstellungs-Tab.
 - **Recordings:** Server ein/aus, Link, QR-Codes, Firewall-Hinweis, Knopf „Server-Einstellungen“.
+
+## Formate testen (ab Brando 2.02)
+
+Unter „Video-Input“ probiert **Formate testen** jede Auflösung und Bildrate des gewählten Videogeräts einzeln aus.
+
+- Jeder Test läuft in einem eigenen Prozess (`MediaRecorder.App.exe --probe-format <Gerät> <Format> <Bericht>`).
+  Stürzt dabei Treiber, Kameradienst oder Media Foundation ab, endet nur dieser Testprozess, nie die App.
+- Zuerst fragt ein Testprozess die Formate des Geräts ab. Danach pro Format: Gerät öffnen, Format setzen, 3 s lang
+  Bilder zählen und die Bildrate messen, 3 s Testaufnahme (H.264, ohne Ton). Höchstens 30 s pro Format.
+- Ein Format gilt als gut bei mindestens 5 Bildern, mindestens der halben angegebenen Bildrate und einer nicht
+  leeren Testaufnahme. Jede Zeile steht mit Grund in der Liste und im Protokoll („Formattest ✓/✗ …“).
+- Das Ergebnis wird pro Gerät gespeichert (`TestedVideoFormats` in `record-settings.json`). Danach bietet die App für
+  dieses Gerät nur noch die funktionierenden Formate an und läuft nie in einem Standardformat, das durchgefallen ist.
+  „Testergebnis verwerfen“ bietet wieder alle Formate an.
+- Während des Tests sind Vorschau und Aufnahme aus; „Abbrechen“ beendet den laufenden Testprozess, das alte Ergebnis
+  bleibt dann unverändert.
+
+Nach einem Absturz beim Kamerazugriff öffnet die App das Gerät beim nächsten Start nicht mehr automatisch. So
+erreicht man „Formate testen“ in jedem Fall. Geöffnet wird es mit „Geräte neu suchen“, durch Wahl eines Geräts oder
+nach dem Test.

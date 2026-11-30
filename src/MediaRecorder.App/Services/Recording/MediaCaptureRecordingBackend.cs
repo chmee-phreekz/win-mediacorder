@@ -440,7 +440,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         }
     }
 
-    private static string NormalizeSubtype(string s) => s.ToUpperInvariant() switch
+    internal static string NormalizeSubtype(string s) => s.ToUpperInvariant() switch
     {
         "MJPG" or "MJPEG" => "MJPG",
         var x => x
@@ -847,6 +847,19 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         CompressorError = null;
         _compressorProps = null;
         _compressorAttempted = false;
+    }
+
+    /// <summary>Gerät freigeben (z.B. für „Formate testen“). Nicht während einer Aufnahme.</summary>
+    public async Task CloseAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_state is RecordingState.Recording or RecordingState.Paused) return;
+            await ReleaseCaptureAsync();
+            SetState(RecordingState.Idle);
+        }
+        finally { _gate.Release(); }
     }
 
     public async ValueTask DisposeAsync()

@@ -131,6 +131,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         _options.CameraCompatibilityAutoVersion = null; // von Hand geschaltet: gilt, bis man es wieder ändert
         RecordingSettingsStore.Save(_options);
         ErrorReporter.Log(null, $"Kompatibilitätsmodus {(value ? "an" : "aus")}");
+        _holdAutoOpen = false;
         if (!IsRecording) _ = OpenDevicesAsync(useDeviceDefault: value);
     }
 
@@ -152,8 +153,12 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             _options.CameraCompatibilityAutoVersion = AppVersion.Display;
             RecordingSettingsStore.Save(_options);
         }
+        // Nicht gleich wieder automatisch öffnen: sonst stürzt die App womöglich bei jedem Start sofort ab, bevor man
+        // „Formate testen“ erreicht. Geöffnet wird erst auf Wunsch (Geräte neu suchen, Gerät wählen, Formattest).
+        _holdAutoOpen = true;
         InfoMessage = $"Die App ist beim letzten Mal beim Zugriff auf die Kamera abgestürzt ({step.Substring(8).Trim()}). " +
-                      "Sie öffnet das Gerät jetzt im Kompatibilitätsmodus mit dem Standardformat, ohne Effekte und ohne Pegelanzeige.";
+                      "Das Gerät wurde deshalb noch nicht geöffnet. Am sichersten: Einstellungen > Video-Input > „Formate testen“, " +
+                      "danach bietet die App nur noch funktionierende Formate an. Oder mit „Geräte neu suchen“ im Kompatibilitätsmodus öffnen.";
         ErrorReporter.Log(null, "Meldung Aufnahmeseite: " + InfoMessage);
         return true;
     }
@@ -429,7 +434,13 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] public partial VideoCaptureFormat? SelectedVideoFormat { get; set; }
     [ObservableProperty] public partial MediaPlayer? PreviewPlayer { get; set; }
 
-    partial void OnSelectedVideoDeviceChanged(CaptureDeviceInfo? value) { if (!_suppressReinit) _ = OpenDevicesAsync(); }
+    partial void OnSelectedVideoDeviceChanged(CaptureDeviceInfo? value)
+    {
+        ShowSavedFormatTest();
+        if (_suppressReinit) return;
+        _holdAutoOpen = false; // vom Benutzer gewählt
+        _ = OpenDevicesAsync();
+    }
     partial void OnSelectedAudioDeviceChanged(CaptureDeviceInfo? value) { if (!_suppressReinit) _ = OpenDevicesAsync(); }
     partial void OnSelectedVideoFormatChanged(VideoCaptureFormat? value) { if (!_suppressReinit && value is not null) _ = ApplyFormatByUserAsync(value); }
 
@@ -554,7 +565,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     public bool IsRecording => State is RecordingState.Recording or RecordingState.Paused;
     public bool IsPaused => State == RecordingState.Paused;
     public bool IsBusy => State is RecordingState.Initializing or RecordingState.Stopping;
-    public bool CanEditSettings => !IsRecording && !IsBusy;
+    public bool CanEditSettings => !IsRecording && !IsBusy && !IsTestingFormats;
     public string RecordButtonText => IsRecording ? "Stopp" : "Aufnahme";
 
     public string StateText => State switch
@@ -592,7 +603,17 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         await ValidateCodecAsync();
     }
 
+    /// <summary>Nach einem Kamera-Absturz: Gerät erst auf ausdrücklichen Wunsch öffnen.</summary>
+    private bool _holdAutoOpen;
+
+    /// <summary>Knopf „Geräte neu suchen“: sucht neu und öffnet das Gerät, auch nach einem Absturz.</summary>
     [RelayCommand]
+    private async Task ReloadDevicesAsync()
+    {
+        _holdAutoOpen = false;
+        await RefreshDevicesAsync();
+    }
+
     private async Task RefreshDevicesAsync()
     {
         try
@@ -655,6 +676,11 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
     private async Task OpenDevicesAsync(OpenMode mode)
     {
+        if (_holdAutoOpen)
+        {
+            ErrorReporter.Log(null, "Gerät nach Absturz nicht automatisch geöffnet");
+            return;
+        }
         if (CompatibilityMode && mode == OpenMode.Normal) mode = OpenMode.DeviceDefault;
         bool useDeviceDefault = mode != OpenMode.Normal;
         var request = System.Threading.Interlocked.Increment(ref _openRequest);
@@ -663,7 +689,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         try
         {
             if (request != _openRequest) return; // inzwischen neuer Wunsch
-            if (SelectedVideoDevice is null || IsRecording) return;
+            if (SelectedVideoDevice is null || IsRecording || IsTestingFormats) return;
             ErrorMessage = null;
             _stableTimer.Stop();
             _appliedFormat = null;
@@ -688,7 +714,16 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
             _suppressReinit = true;
             VideoFormats.Clear();
-            foreach (var f in _backend.SupportedFormats) VideoFormats.Add(f);
+            // Ist das Gerät mit „Formate testen“ geprüft, nur die Formate anbieten, die dort funktioniert haben.
+            var tested = TestedFormatsFor(videoId);
+            foreach (var f in _backend.SupportedFormats)
+                if (tested is null || tested.Working.Contains(VideoFormatKey.For(f))) VideoFormats.Add(f);
+            if (tested is not null && VideoFormats.Count == 0)
+            {
+                ErrorReporter.Log(null, "Testergebnis passt nicht zu den gemeldeten Formaten, alle Formate angeboten");
+                foreach (var f in _backend.SupportedFormats) VideoFormats.Add(f);
+                tested = null;
+            }
             var deviceDefault = _backend.CurrentFormat;
             var wanted = mode switch
             {
@@ -698,6 +733,12 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
                      ?? BestDefaultFormat(),
             };
             if (mode == OpenMode.Safe && wanted != deviceDefault) useDeviceDefault = false;
+            // Getestetes Gerät: nie in einem Standardformat laufen lassen, das im Test durchgefallen ist.
+            if (tested is not null && (wanted is null || !VideoFormats.Contains(wanted)))
+            {
+                wanted = BestDefaultFormat();
+                useDeviceDefault = wanted is null || wanted == deviceDefault;
+            }
             SelectedVideoFormat = wanted;
             _suppressReinit = false;
 
@@ -739,6 +780,133 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
         if (failedFormat is not null && !useDeviceDefault)
             await RecoverFromFormatFailureAsync(failedFormat);
+    }
+
+    // ------------------------------------------------------------ Formate testen (Einstellungen)
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEditSettings), nameof(CanTestFormats))]
+    public partial bool IsTestingFormats { get; set; }
+    [ObservableProperty] public partial double FormatTestProgress { get; set; }
+    [ObservableProperty] public partial bool IsFormatTestIndeterminate { get; set; }
+    [ObservableProperty] public partial string? FormatTestStatus { get; set; }
+    [ObservableProperty] public partial bool HasFormatTest { get; set; }
+    /// <summary>Eine Zeile pro getestetem Format („✓ 1920×1080 @ 60 fps (NV12): ok, 59.9 fps gemessen“).</summary>
+    public ObservableCollection<string> FormatTestLines { get; } = new();
+    public bool CanTestFormats => !IsTestingFormats;
+    private System.Threading.CancellationTokenSource? _formatTestCts;
+
+    private VideoFormatTestResult? TestedFormatsFor(string? deviceId) =>
+        deviceId is not null && _options.TestedVideoFormats.TryGetValue(deviceId, out var r) && r.IsUsable ? r : null;
+
+    /// <summary>
+    /// Jedes Format des gewählten Geräts einzeln in einem eigenen Prozess ausprobieren (Bilder empfangen, Bildrate
+    /// messen, kurze Testaufnahme). Danach werden nur noch die funktionierenden Formate angeboten.
+    /// </summary>
+    [RelayCommand]
+    private async Task TestVideoFormatsAsync()
+    {
+        if (IsTestingFormats) return;
+        if (IsRecording) { ShowError("Formate können nicht während einer Aufnahme getestet werden."); return; }
+        var device = SelectedVideoDevice;
+        if (device is null) { ShowError("Kein Videogerät gewählt."); return; }
+
+        ErrorMessage = null;
+        IsTestingFormats = true;
+        FormatTestLines.Clear();
+        FormatTestProgress = 0;
+        IsFormatTestIndeterminate = true;
+        FormatTestStatus = "Gerät wird freigegeben …";
+        _formatTestCts = new System.Threading.CancellationTokenSource();
+        ErrorReporter.Step("Formattest: " + device.Name);
+        try
+        {
+            _stableTimer.Stop();
+            await _meter.StopAsync();
+            IsAudioMeterVisible = false;
+            await _openGate.WaitAsync();
+            try { await _backend.CloseAsync(); }
+            finally { _openGate.Release(); }
+            PreviewPlayer = null;
+
+            var progress = new Progress<FormatProbe.Progress>(p =>
+            {
+                IsFormatTestIndeterminate = p.Total == 0;
+                FormatTestProgress = p.Total == 0 ? 0 : 100.0 * p.Done / p.Total;
+                FormatTestStatus = p.Total == 0 ? p.Line : $"{p.Done} von {p.Total} getestet. {(p.Line.StartsWith("Teste") ? p.Line : "")}".Trim();
+                if (p.Line.StartsWith('✓') || p.Line.StartsWith('✗')) FormatTestLines.Add(p.Line);
+            });
+            var result = await FormatProbe.TestAsync(device.Id, progress, _formatTestCts.Token);
+            bool cancelled = _formatTestCts.IsCancellationRequested;
+            foreach (var line in result.Details.Where(l => !FormatTestLines.Contains(l))) FormatTestLines.Add(line);
+            int total = result.Working.Count + result.Failed.Count;
+
+            if (cancelled)
+                FormatTestStatus = "Abgebrochen. Das bisherige Testergebnis bleibt unverändert.";
+            else if (total == 0)
+                FormatTestStatus = "Das Gerät ließ sich im Test nicht öffnen. Bitte Protokoll schicken.";
+            else
+            {
+                _options.TestedVideoFormats[device.Id] = result;
+                if (_confirmedFormatKey is not null && !result.Working.Contains(_confirmedFormatKey)) _confirmedFormatKey = null;
+                RecordingSettingsStore.Save(_options);
+                FormatTestStatus = result.IsUsable
+                    ? $"{result.Working.Count} von {total} Formaten funktionieren. Nur diese werden ab jetzt angeboten."
+                    : $"Keines der {total} Formate hat funktioniert. Es werden weiter alle Formate angeboten; bitte Protokoll schicken.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Log(ex, "Formate testen");
+            FormatTestStatus = "Test fehlgeschlagen: " + Describe(ex);
+        }
+        finally
+        {
+            _formatTestCts.Dispose();
+            _formatTestCts = null;
+            IsFormatTestIndeterminate = false;
+            FormatTestProgress = 0;
+            IsTestingFormats = false;
+            HasFormatTest = _options.TestedVideoFormats.ContainsKey(device.Id);
+        }
+        _holdAutoOpen = false;
+        await OpenDevicesAsync();
+    }
+
+    [RelayCommand]
+    private void CancelFormatTest() => _formatTestCts?.Cancel();
+
+    /// <summary>Testergebnis des gewählten Geräts verwerfen: wieder alle Formate anbieten.</summary>
+    [RelayCommand]
+    private async Task ClearFormatTestAsync()
+    {
+        var id = SelectedVideoDevice?.Id;
+        if (id is null || IsTestingFormats || !_options.TestedVideoFormats.Remove(id)) return;
+        RecordingSettingsStore.Save(_options);
+        ErrorReporter.Log(null, "Formattest verworfen: " + id);
+        ShowSavedFormatTest();
+        if (!IsRecording) await OpenDevicesAsync();
+    }
+
+    /// <summary>Gespeichertes Testergebnis des gewählten Geräts in der Einstellungsseite zeigen.</summary>
+    private void ShowSavedFormatTest()
+    {
+        if (IsTestingFormats) return;
+        FormatTestLines.Clear();
+        var id = SelectedVideoDevice?.Id;
+        if (id is not null && _options.TestedVideoFormats.TryGetValue(id, out var r))
+        {
+            foreach (var line in r.Details) FormatTestLines.Add(line);
+            HasFormatTest = true;
+            FormatTestStatus = $"Getestet am {r.TestedAt:dd.MM.yyyy HH:mm}: {r.Working.Count} von {r.Working.Count + r.Failed.Count} Formaten funktionieren" +
+                               (r.IsUsable ? ", nur diese werden angeboten." : ".");
+        }
+        else
+        {
+            HasFormatTest = false;
+            FormatTestStatus = "Noch nicht getestet. Der Test probiert jedes Format einzeln aus (ca. 10 s pro Format); " +
+                               "danach werden nur die funktionierenden angeboten.";
+        }
     }
 
     // ------------------------------------------------------------ Rückfall bei Formatfehlern

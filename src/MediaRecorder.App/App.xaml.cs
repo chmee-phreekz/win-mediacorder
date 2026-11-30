@@ -25,6 +25,9 @@ public partial class App : Application
             Environment.Exit(exitCode);
             return;
         }
+        // Testprozess von „Formate testen“: kein Fenster, testet ein Format und beendet sich selbst.
+        if (Services.Recording.FormatProbe.HandleCommandLine(Environment.GetCommandLineArgs()))
+            return;
         Services.ErrorReporter.BeginSession();
 
         MainWindow = new MainWindow();

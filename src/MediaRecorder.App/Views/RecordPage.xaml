@@ -113,7 +113,7 @@
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
                                 <Button Padding="6" ToolTipService.ToolTip="Geräte neu suchen"
                                         IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
-                                        Command="{x:Bind ViewModel.RefreshDevicesCommand}">
+                                        Command="{x:Bind ViewModel.ReloadDevicesCommand}">
                                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
                                 </Button>
                                 <Button Padding="6" ToolTipService.ToolTip="Alle Einstellungen" Click="OpenSettings_Click">
