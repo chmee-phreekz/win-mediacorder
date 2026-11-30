@@ -115,7 +115,7 @@
                             <Grid>
                                 <TextBlock Text="Gerät" Style="{StaticResource SetCardTitle}" />
                                 <Button HorizontalAlignment="Right" Padding="6" ToolTipService.ToolTip="Geräte neu suchen"
-                                        Command="{x:Bind Record.RefreshDevicesCommand}">
+                                        Command="{x:Bind Record.ReloadDevicesCommand}">
                                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
                                 </Button>
                             </Grid>
@@ -167,6 +167,52 @@
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <!-- Formate testen: jedes Format einzeln in einem eigenen Prozess (außerhalb der Sperre, damit „Abbrechen“ bedienbar bleibt) -->
+            <Border Style="{StaticResource SetCard}">
+                <StackPanel Spacing="10">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Formate testen" Style="{StaticResource SetCardTitle}" />
+                        <Button Grid.Column="1" Content="Testergebnis verwerfen"
+                                Visibility="{x:Bind Record.HasFormatTest, Mode=OneWay}"
+                                IsEnabled="{x:Bind Record.CanTestFormats, Mode=OneWay}"
+                                Command="{x:Bind Record.ClearFormatTestCommand}" />
+                        <Button Grid.Column="2" Content="Abbrechen"
+                                Visibility="{x:Bind Record.IsTestingFormats, Mode=OneWay}"
+                                Command="{x:Bind Record.CancelFormatTestCommand}" />
+                        <Button Grid.Column="3" Style="{StaticResource AccentButtonStyle}" Content="Formate testen"
+                                IsEnabled="{x:Bind Record.CanTestFormats, Mode=OneWay}"
+                                Command="{x:Bind Record.TestVideoFormatsCommand}" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource SetHint}"
+                               Text="Probiert jede Auflösung und Bildrate des gewählten Videogeräts einzeln aus: Bilder empfangen, Bildrate messen, kurze Testaufnahme. Jeder Test läuft in einem eigenen Prozess, ein Absturz des Treibers trifft also nie die App. Danach bietet die App für dieses Gerät nur noch die funktionierenden Formate an. Vorschau und Aufnahme sind während des Tests aus." />
+                    <ProgressBar Visibility="{x:Bind Record.IsTestingFormats, Mode=OneWay}"
+                                 IsIndeterminate="{x:Bind Record.IsFormatTestIndeterminate, Mode=OneWay}"
+                                 Value="{x:Bind Record.FormatTestProgress, Mode=OneWay}" Maximum="100" />
+                    <TextBlock Text="{x:Bind Record.FormatTestStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{x:Bind Record.FormatTestLines}" MaxHeight="260"
+                                  ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                                    <ItemsPresenter />
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
 
             <!-- ============ Audio-Input ============ -->
             <TextBlock Text="Audio-Input" Style="{StaticResource SetSection}" />

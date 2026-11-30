@@ -86,6 +86,9 @@ public interface IRecordingBackend : IAsyncDisposable
 
     /// <summary>Beendet und finalisiert die Datei. Gibt den Pfad zurück.</summary>
     Task<string?> StopRecordingAsync();
+
+    /// <summary>Gerät freigeben, ohne die App zu beenden (z.B. für „Formate testen“). Nicht während einer Aufnahme.</summary>
+    Task CloseAsync();
 }
 
 public sealed record RecordingFault(string Message, Exception? Exception, string? SavedFilePath);

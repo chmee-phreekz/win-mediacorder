@@ -32,6 +32,12 @@ public sealed class RecordingOptions
     /// </summary>
     public System.Collections.Generic.List<string> BadVideoFormats { get; set; } = new();
 
+    /// <summary>
+    /// Ergebnis von „Formate testen“ (Einstellungen) pro Geräte-ID. Ist ein Gerät getestet, bietet die App nur noch
+    /// die Formate an, die im Test Bilder geliefert und eine Testaufnahme geschafft haben.
+    /// </summary>
+    public System.Collections.Generic.Dictionary<string, VideoFormatTestResult> TestedVideoFormats { get; set; } = new();
+
     /// <summary>Gerät schlicht öffnen wie die Windows-Kamera-App: Standardformat, keine Effekte, keine Pegelanzeige.</summary>
     public bool CameraCompatibilityMode { get; set; }
 
