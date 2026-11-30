@@ -89,6 +89,12 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
                 ShowError("Ein gewähltes Gerät wurde getrennt.");
         });
 
+        _confirmedFormatKey = _options.VideoFormatKey;
+        _stableTimer = _ui.CreateTimer();
+        _stableTimer.Interval = TimeSpan.FromSeconds(StableSeconds);
+        _stableTimer.IsRepeating = false;
+        _stableTimer.Tick += (_, _) => OnDeviceStable();
+
         _clock = _ui.CreateTimer();
         _clock.Interval = TimeSpan.FromMilliseconds(250);
         _clock.Tick += (_, _) => UpdateClock();
@@ -536,8 +542,14 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     /// True: kein Format setzen, das Gerät läuft mit seinem Standardformat. Rückfall, nachdem ein Format den
     /// Treiber oder den Windows-Kameradienst zum Absturz gebracht hat.
     /// </param>
-    private async Task OpenDevicesAsync(bool useDeviceDefault = false)
+    private Task OpenDevicesAsync(bool useDeviceDefault = false) =>
+        OpenDevicesAsync(useDeviceDefault ? OpenMode.DeviceDefault : OpenMode.Normal);
+
+    private enum OpenMode { Normal, DeviceDefault, Safe }
+
+    private async Task OpenDevicesAsync(OpenMode mode)
     {
+        bool useDeviceDefault = mode != OpenMode.Normal;
         var request = System.Threading.Interlocked.Increment(ref _openRequest);
         VideoCaptureFormat? failedFormat = null;
         await _openGate.WaitAsync();
@@ -546,6 +558,8 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             if (request != _openRequest) return; // inzwischen neuer Wunsch
             if (SelectedVideoDevice is null || IsRecording) return;
             ErrorMessage = null;
+            _stableTimer.Stop();
+            _appliedFormat = null;
 
             var videoId = SelectedVideoDevice.Id;
             var audioId = string.IsNullOrEmpty(SelectedAudioDevice?.Id) ? null : SelectedAudioDevice!.Id;
@@ -569,22 +583,28 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             VideoFormats.Clear();
             foreach (var f in _backend.SupportedFormats) VideoFormats.Add(f);
             var deviceDefault = _backend.CurrentFormat;
-            var wanted = useDeviceDefault
-                ? deviceDefault
-                : VideoFormats.FirstOrDefault(f => VideoFormatKey.For(f) == _options.VideoFormatKey && !IsBadFormat(f))
-                  ?? BestDefaultFormat();
+            var wanted = mode switch
+            {
+                OpenMode.DeviceDefault => deviceDefault,
+                OpenMode.Safe => SafeFormat() ?? deviceDefault,
+                _ => VideoFormats.FirstOrDefault(f => VideoFormatKey.For(f) == _confirmedFormatKey && !IsBadFormat(f))
+                     ?? BestDefaultFormat(),
+            };
+            if (mode == OpenMode.Safe && wanted != deviceDefault) useDeviceDefault = false;
             SelectedVideoFormat = wanted;
             _suppressReinit = false;
 
             // Gespeichertes Format: gespeicherte Bitrate behalten; sonst passende Bitrate vorschlagen.
-            bool restored = wanted is not null && VideoFormatKey.For(wanted) == _options.VideoFormatKey;
+            bool restored = wanted is not null && VideoFormatKey.For(wanted) == _confirmedFormatKey;
             if (useDeviceDefault)
             {
                 if (wanted is not null && !restored) SuggestBitrate(wanted);
             }
             else if (wanted is not null && wanted != deviceDefault)
             {
-                if (!await ApplyFormatAsync(wanted, suggestBitrate: !restored))
+                if (await ApplyFormatAsync(wanted, suggestBitrate: !restored))
+                    _appliedFormat = wanted;
+                else
                     failedFormat = wanted;
             }
             else if (wanted is not null && !restored)
@@ -593,13 +613,17 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             }
             PreviewPlayer = _backend.PreviewPlayer;
             UpdateCompressorWarning();
-            if (failedFormat is null) SaveOptions();
+            if (failedFormat is null)
+            {
+                SaveOptions();
+                if (State == RecordingState.Previewing) _stableTimer.Start(); // Format gilt erst nach 10 s ohne Fehler als gut
+            }
         }
         catch (Exception ex)
         {
             _suppressReinit = false;
             ErrorReporter.Log(ex, "Geräte öffnen");
-            ShowError("Gerät konnte nicht geöffnet werden: " + ex.Message);
+            ShowError("Gerät konnte nicht geöffnet werden: " + Describe(ex));
         }
         finally
         {
@@ -617,7 +641,102 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     private bool _recovering;
     private string? _lastFormatError;
 
-    private bool IsBadFormat(VideoCaptureFormat f) => _badFormats.Contains(VideoFormatKey.For(f));
+    private bool IsBadFormat(VideoCaptureFormat f) =>
+        _badFormats.Contains(VideoFormatKey.For(f)) || _options.BadVideoFormats.Contains(BadKey(f));
+
+    private string BadKey(VideoCaptureFormat f) => $"{SelectedVideoDevice?.Id}|{VideoFormatKey.For(f)}";
+
+    /// <summary>Format merken, das das Gerät abstürzen ließ: in dieser Sitzung und dauerhaft für dieses Gerät.</summary>
+    private void MarkBadFormat(VideoCaptureFormat f)
+    {
+        var key = VideoFormatKey.For(f);
+        _badFormats.Add(key);
+        if (!_options.BadVideoFormats.Contains(BadKey(f))) _options.BadVideoFormats.Add(BadKey(f));
+        if (_confirmedFormatKey == key) _confirmedFormatKey = null;
+        ErrorReporter.Log(null, $"Format als untauglich gemerkt: {f} ({SelectedVideoDevice?.Name})");
+        RecordingSettingsStore.Save(_options);
+    }
+
+    // ------------------------------------------------------------ Stabilität und automatische Wiederherstellung
+
+    private const int StableSeconds = 10;
+    private readonly DispatcherQueueTimer _stableTimer;
+    /// <summary>Format, das mindestens 10 s ohne Gerätefehler lief. Nur dieses wird gespeichert und beim Start wiederhergestellt.</summary>
+    private string? _confirmedFormatKey;
+    /// <summary>Format, das beim letzten Öffnen ausdrücklich gesetzt wurde (null = Standardformat des Geräts).</summary>
+    private VideoCaptureFormat? _appliedFormat;
+    private int _faultsInARow;
+
+    private void OnDeviceStable()
+    {
+        if (State is not (RecordingState.Previewing or RecordingState.Recording or RecordingState.Paused)) return;
+        _faultsInARow = 0;
+        _confirmedFormatKey = SelectedVideoFormat is null ? null : VideoFormatKey.For(SelectedVideoFormat);
+        ErrorReporter.Log(null, $"Gerät läuft stabil mit {SelectedVideoFormat}");
+        SaveOptions();
+    }
+
+    /// <summary>
+    /// Das Gerät ist außerhalb einer Aufnahme ausgefallen (Treiber oder Kameradienst). Stufenweise neu öffnen:
+    /// erst mit dem Standardformat des Geräts, dann mit einem sparsamen Format, danach aufgeben und das klar sagen.
+    /// </summary>
+    private async Task RecoverAfterFaultAsync(string reason)
+    {
+        bool early = _stableTimer.IsRunning;
+        _stableTimer.Stop();
+        if (early && _appliedFormat is not null) MarkBadFormat(_appliedFormat);
+        _faultsInARow++;
+
+        if (_faultsInARow > 2)
+        {
+            ShowError(reason + "\nDas Gerät läuft auf diesem Rechner nicht stabil. Bitte ein anderes Format, einen anderen " +
+                      "USB-Anschluss oder ein anderes Gerät wählen und dann „Geräte aktualisieren“.");
+            return;
+        }
+
+        var mode = _faultsInARow == 1 && _appliedFormat is not null ? OpenMode.DeviceDefault : OpenMode.Safe;
+        ErrorReporter.Log(null, $"Gerätefehler, öffne neu ({mode}, Versuch {_faultsInARow})");
+        _recovering = true;
+        try { await OpenDevicesAsync(mode); }
+        finally { _recovering = false; }
+
+        if (State == RecordingState.Previewing)
+        {
+            ErrorMessage = null;
+            InfoMessage = $"{reason}\nDas Gerät wurde neu geöffnet, jetzt mit {SelectedVideoFormat?.ToString() ?? "dem Standardformat"}.";
+            ErrorReporter.Log(null, "Meldung Aufnahmeseite: " + InfoMessage);
+        }
+        else
+        {
+            ShowError(reason);
+        }
+    }
+
+    /// <summary>Sparsames Format für den Rückfall: bis 1280 Pixel Breite, 25–30 fps; sonst das kleinste.</summary>
+    private VideoCaptureFormat? SafeFormat() =>
+        VideoFormats.Where(f => !IsBadFormat(f) && f.Width <= 1280 && f.FrameRate >= 24.9 && f.FrameRate <= 30.5)
+                    .OrderByDescending(f => f.Width * f.Height)
+                    .ThenBy(f => f.IsCompressed)
+                    .FirstOrDefault()
+        ?? VideoFormats.Where(f => !IsBadFormat(f))
+                       .OrderBy(f => f.Width * f.Height * f.FrameRate)
+                       .FirstOrDefault();
+
+    /// <summary>Fehlertext, der nie leer ist (COMException aus dem Kameradienst hat oft keine Meldung).</summary>
+    private static string Describe(Exception ex)
+    {
+        var msg = ex.Message?.Trim();
+        uint hr = (uint)ex.HResult;
+        string? known = hr switch
+        {
+            0x80070428 => "Der Windows-Kameradienst hat einen internen Fehler gemeldet",
+            0x800706BE or 0x800706BF or 0x800706BA => "Der Treiber des Videogeräts oder der Windows-Kameradienst ist abgestürzt",
+            0xC00D3704 or 0xC00DABE4 => "Das Videogerät wird von einer anderen Anwendung verwendet",
+            _ => null,
+        };
+        if (string.IsNullOrEmpty(msg)) return $"{known ?? "Unbekannter Fehler"} (0x{hr:X8})";
+        return known is null ? msg : $"{known} (0x{hr:X8})";
+    }
 
     /// <summary>
     /// Ein Format ließ sich nicht setzen. Das Gerät wird mit seinem Standardformat neu geöffnet, damit die Vorschau
@@ -625,7 +744,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     /// </summary>
     private async Task RecoverFromFormatFailureAsync(VideoCaptureFormat failed)
     {
-        _badFormats.Add(VideoFormatKey.For(failed));
+        MarkBadFormat(failed);
         ErrorReporter.Log(null, $"Format {failed} fehlgeschlagen, Gerät wird mit Standardformat neu geöffnet");
         _recovering = true;
         try
@@ -639,7 +758,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         if (State == RecordingState.Previewing)
         {
             ErrorMessage = null;
-            InfoMessage = $"Das Format {failed} hat mit diesem Gerät nicht funktioniert ({_lastFormatError}). " +
+            InfoMessage = $"Das Format {failed} hat mit diesem Gerät nicht funktioniert ({_lastFormatError}). Es wird nicht mehr automatisch gewählt. " +
                           $"Zurück auf das Standardformat {SelectedVideoFormat?.ToString() ?? "des Geräts"}.";
             ErrorReporter.Log(null, "Meldung Aufnahmeseite: " + InfoMessage);
         }
@@ -668,7 +787,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         catch (Exception ex)
         {
             ErrorReporter.Log(ex, $"Format setzen: {format}");
-            _lastFormatError = ex.Message.Trim();
+            _lastFormatError = Describe(ex);
             ShowError("Format konnte nicht gesetzt werden: " + _lastFormatError);
             return false;
         }
@@ -714,6 +833,17 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         var settings = BuildEncodingSettings();
         var problem = settings.Validate().FirstOrDefault() ?? await _backend.CheckSupportAsync(settings);
         if (problem is not null) { ShowError(problem); return; }
+
+        // Nie ohne Ton aufnehmen, wenn ein Audiogerät gewählt ist.
+        bool wantsAudio = !string.IsNullOrEmpty(SelectedAudioDevice?.Id);
+        if (wantsAudio && !_backend.HasAudio)
+        {
+            ShowError($"Aufnahme nicht gestartet: Der Ton von „{SelectedAudioDevice?.Name}“ ist gerade nicht verfügbar. " +
+                      "Bitte das Audiogerät neu wählen oder „Kein Ton“ einstellen, wenn ohne Ton aufgenommen werden soll.");
+            return;
+        }
+        if (wantsAudio && CompressorEnabled && !_backend.IsCompressorActive)
+            InfoMessage = "Aufnahme läuft ohne Kompressor: Der Ton wird unbearbeitet aufgenommen.";
 
         try
         {
@@ -785,9 +915,15 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             ErrorReporter.Log(null, "Gerätefehler während des Rückfalls: " + f.Message);
             return;
         }
-        ShowError(f.Message + (f.SavedFilePath is not null ? $"\nGesichert: {f.SavedFilePath}" : ""));
         PreviewPlayer = _backend.PreviewPlayer;
         UpdateFreeSpace();
+        if (f.SavedFilePath is null && !IsRecording)
+        {
+            // Ausfall in der Vorschau: automatisch wieder herstellen statt mit totem Gerät stehen zu bleiben.
+            _ = RecoverAfterFaultAsync(f.Message);
+            return;
+        }
+        ShowError(f.Message + (f.SavedFilePath is not null ? $"\nGesichert: {f.SavedFilePath}" : ""));
     }
 
     private void ShowError(string message)
@@ -863,7 +999,9 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     {
         _options.VideoDeviceId = SelectedVideoDevice?.Id;
         _options.AudioDeviceId = SelectedAudioDevice?.Id;
-        _options.VideoFormatKey = SelectedVideoFormat is null ? null : VideoFormatKey.For(SelectedVideoFormat);
+        // Nur ein Format speichern, das schon 10 s stabil lief: ein Format, das das Gerät abstürzen lässt,
+        // darf beim nächsten Start nicht wiederkommen.
+        _options.VideoFormatKey = _confirmedFormatKey;
         _options.Encoding = BuildEncodingSettings();
         _options.Compressor = BuildCompressorSettings();
         _options.OutputFolder = OutputFolder;

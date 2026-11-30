@@ -44,6 +44,9 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
     private string? _currentFile;
     private Timer? _diskTimer;
     private bool _hasAudio;
+    private MediaCaptureFailedEventHandler? _failedHandler;
+
+    public bool HasAudio => _capture is not null && _hasAudio;
     private List<(VideoCaptureFormat Format, VideoEncodingProperties Props)> _formats = new();
     private VideoEncodingProperties? _currentProps;
     private RecordingState _state = RecordingState.Idle;
@@ -345,7 +348,10 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             }
 
             _capture = capture;
-            _capture.Failed += OnCaptureFailed;
+            // Eigener Handler pro Gerät: der "sender" im Failed-Ereignis ist ein neues Wrapper-Objekt und lässt sich
+            // nicht per ReferenceEquals mit _capture vergleichen (in 1.61 blieb ein abgestürztes Gerät deshalb offen).
+            _failedHandler = (_, e) => OnCaptureFailed(capture, e);
+            _capture.Failed += _failedHandler;
             _capture.RecordLimitationExceeded += OnRecordLimitationExceeded;
             ErrorReporter.Log(null, $"Gerät geöffnet (Audio: {(_hasAudio ? "ja" : "nein")})");
 
@@ -729,7 +735,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             {
                 0xC00D3EA2 or 0x80070490 => "Das Aufnahmegerät wurde getrennt.",
                 0xC00DABE4 => "Das Videogerät wird von einer anderen Anwendung belegt.",
-                0x800706BE or 0x800706BF or 0x800706BA =>
+                0x800706BE or 0x800706BF or 0x800706BA or 0x80070428 =>
                     "Der Treiber des Videogeräts oder der Windows-Kameradienst ist abgestürzt. Bitte das Gerät neu auswählen " +
                     "oder ein anderes Format wählen.",
                 _ => $"Aufnahmefehler: {message} (0x{code:X8})"
@@ -767,7 +773,8 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         {
             var capture = _capture;
             _capture = null;
-            try { capture.Failed -= OnCaptureFailed; } catch { }
+            try { if (_failedHandler is not null) capture.Failed -= _failedHandler; } catch { }
+            _failedHandler = null;
             try { capture.RecordLimitationExceeded -= OnRecordLimitationExceeded; } catch { }
             try { capture.Dispose(); }
             catch (Exception ex) { ErrorReporter.Log(ex, "MediaCapture freigeben"); }

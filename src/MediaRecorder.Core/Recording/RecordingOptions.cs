@@ -26,6 +26,12 @@ public sealed class RecordingOptions
     /// <summary>Null = Gerät wählt selbst (meist höchste Auflösung).</summary>
     public string? VideoFormatKey { get; set; }
 
+    /// <summary>
+    /// Formate, die den Treiber oder den Windows-Kameradienst abstürzen ließen, als "Geräte-ID|Format".
+    /// Werden nie mehr automatisch gewählt, auch nach einem Neustart nicht.
+    /// </summary>
+    public System.Collections.Generic.List<string> BadVideoFormats { get; set; } = new();
+
     public EncodingSettings Encoding { get; set; } = new();
 
     /// <summary>Kompressor für den Audioeingang (wirkt auf Aufnahme und VU-Meter).</summary>

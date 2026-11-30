@@ -22,6 +22,14 @@
     -->
     <!-- Ausgabe von cswinrt.exe nach obj\...\Generated Files\log.txt, falls der Generator doch scheitert. -->
     <CsWinRTEnableLogging>true</CsWinRTEnableLogging>
+    <!--
+      Keine globalen CsWinRT-Nachschlagetabellen aus dieser Komponente. Media Foundation lädt die Effekte über
+      WinRT.Host.dll ein zweites Mal; die Tabelle dieser zweiten Kopie hängt sich in die ComWrappers der App und
+      bricht dort jeden asynchronen WinRT-Aufruf (MissingMethodException IWinRTObject.get_QueryInterfaceCache,
+      Absturz in Agora 1.61). Die Effekte brauchen die Tabellen nicht (kein AOT, keine generischen Schnittstellen).
+    -->
+    <CsWinRTCcwLookupTableGeneratorEnabled>false</CsWinRTCcwLookupTableGeneratorEnabled>
+    <CsWinRTAotOptimizerEnabled>false</CsWinRTAotOptimizerEnabled>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
