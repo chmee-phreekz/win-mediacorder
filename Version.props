@@ -1,11 +1,13 @@
 <Project>
   <!--
-    Zentrale Versionsnummer der App, angezeigt in der Titelleiste (z.B. "Agora 1.51").
-    Hauptversion = Buchstabe mit Namen (A = Agora). Subversion: bei jedem Push um 0.01 erhöhen, ebenso Identity Version in src\MediaRecorder.App\Package.appxmanifest (1.52 -> 1.52.0.0) und „Aktuelle Version“ in README.md.
+    Zentrale Versionsnummer der App, angezeigt in der Titelleiste (z.B. "Brando 2.00").
+    Hauptversion = Buchstabe mit Namen (A = Agora bis 1.67, B = Brando ab 2.00). Subversion: bei jedem Push um 0.01 erhöhen,
+    ebenso Identity Version in src\MediaRecorder.App\Package.appxmanifest (2.00 -> 2.0.0.0, 2.01 -> 2.1.0.0, 2.15 -> 2.15.0.0;
+    keine führenden Nullen im Manifest) und „Aktuelle Version“ in README.md.
   -->
   <PropertyGroup>
-    <MrVersionLetter>A</MrVersionLetter>
-    <MrVersionName>Agora</MrVersionName>
-    <MrSubVersion>1.67</MrSubVersion>
+    <MrVersionLetter>B</MrVersionLetter>
+    <MrVersionName>Brando</MrVersionName>
+    <MrSubVersion>2.00</MrSubVersion>
   </PropertyGroup>
 </Project>
