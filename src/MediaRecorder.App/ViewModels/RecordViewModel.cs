@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -52,6 +53,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         _backend.StateChanged += (_, s) => OnUi(() => State = s);
         _backend.Faulted += (_, f) => OnUi(() => OnFaulted(f));
         _backend.LutPreviewActiveChanged += (_, active) => OnUi(() => IsLutPreviewActive = active);
+        _backend.EffectsChanged += (_, _) => OnUi(UpdateCompressorWarning);
         _meter.LevelsAvailable += (_, l) =>
         {
             // Nur den neuesten Wert übergeben; höchstens ein UI-Auftrag gleichzeitig.
@@ -319,9 +321,13 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Formatwechsel durch den Benutzer: nie gleichzeitig mit einem Geräte-Öffnen.</summary>
     private async Task ApplyFormatByUserAsync(VideoCaptureFormat format)
     {
+        bool ok;
         await _openGate.WaitAsync();
-        try { await ApplyFormatAsync(format, suggestBitrate: true); }
+        try { ok = await ApplyFormatAsync(format, suggestBitrate: true); }
         finally { _openGate.Release(); }
+
+        // Vom Benutzer gewähltes Format hat das Gerät abstürzen lassen: neu öffnen statt schwarzer Vorschau.
+        if (!ok && !IsRecording) await RecoverFromFormatFailureAsync(format);
     }
 
     // ------------------------------------------------------------ Encoding
@@ -514,9 +520,14 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     /// Öffnet die gewählten Geräte. Schnelle Mehrfachwechsel (z.B. Durchklicken der Audioliste) werden
     /// zusammengefasst: es läuft immer nur ein Öffnen gleichzeitig, und nur der letzte Wunsch wird ausgeführt.
     /// </summary>
-    private async Task OpenDevicesAsync()
+    /// <param name="useDeviceDefault">
+    /// True: kein Format setzen, das Gerät läuft mit seinem Standardformat. Rückfall, nachdem ein Format den
+    /// Treiber oder den Windows-Kameradienst zum Absturz gebracht hat.
+    /// </param>
+    private async Task OpenDevicesAsync(bool useDeviceDefault = false)
     {
         var request = System.Threading.Interlocked.Increment(ref _openRequest);
+        VideoCaptureFormat? failedFormat = null;
         await _openGate.WaitAsync();
         try
         {
@@ -545,17 +556,32 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             _suppressReinit = true;
             VideoFormats.Clear();
             foreach (var f in _backend.SupportedFormats) VideoFormats.Add(f);
-            var wanted = VideoFormats.FirstOrDefault(f => VideoFormatKey.For(f) == _options.VideoFormatKey)
-                      ?? BestDefaultFormat();
+            var deviceDefault = _backend.CurrentFormat;
+            var wanted = useDeviceDefault
+                ? deviceDefault
+                : VideoFormats.FirstOrDefault(f => VideoFormatKey.For(f) == _options.VideoFormatKey && !IsBadFormat(f))
+                  ?? BestDefaultFormat();
             SelectedVideoFormat = wanted;
             _suppressReinit = false;
 
             // Gespeichertes Format: gespeicherte Bitrate behalten; sonst passende Bitrate vorschlagen.
             bool restored = wanted is not null && VideoFormatKey.For(wanted) == _options.VideoFormatKey;
-            if (wanted is not null) await ApplyFormatAsync(wanted, suggestBitrate: !restored);
+            if (useDeviceDefault)
+            {
+                if (wanted is not null && !restored) SuggestBitrate(wanted);
+            }
+            else if (wanted is not null && wanted != deviceDefault)
+            {
+                if (!await ApplyFormatAsync(wanted, suggestBitrate: !restored))
+                    failedFormat = wanted;
+            }
+            else if (wanted is not null && !restored)
+            {
+                SuggestBitrate(wanted); // Gerät läuft schon in diesem Format, nichts umzustellen
+            }
             PreviewPlayer = _backend.PreviewPlayer;
             UpdateCompressorWarning();
-            SaveOptions();
+            if (failedFormat is null) SaveOptions();
         }
         catch (Exception ex)
         {
@@ -567,18 +593,57 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         {
             _openGate.Release();
         }
+
+        if (failedFormat is not null && !useDeviceDefault)
+            await RecoverFromFormatFailureAsync(failedFormat);
+    }
+
+    // ------------------------------------------------------------ Rückfall bei Formatfehlern
+
+    /// <summary>Formate, die in dieser Sitzung das Gerät zum Absturz gebracht haben; werden nicht mehr automatisch gewählt.</summary>
+    private readonly HashSet<string> _badFormats = new();
+    private bool _recovering;
+    private string? _lastFormatError;
+
+    private bool IsBadFormat(VideoCaptureFormat f) => _badFormats.Contains(VideoFormatKey.For(f));
+
+    /// <summary>
+    /// Ein Format ließ sich nicht setzen. Das Gerät wird mit seinem Standardformat neu geöffnet, damit die Vorschau
+    /// wieder läuft, statt dass die Seite mit einem toten Gerät stehen bleibt.
+    /// </summary>
+    private async Task RecoverFromFormatFailureAsync(VideoCaptureFormat failed)
+    {
+        _badFormats.Add(VideoFormatKey.For(failed));
+        ErrorReporter.Log(null, $"Format {failed} fehlgeschlagen, Gerät wird mit Standardformat neu geöffnet");
+        _recovering = true;
+        try
+        {
+            await OpenDevicesAsync(useDeviceDefault: true);
+        }
+        finally
+        {
+            _recovering = false;
+        }
+        if (State == RecordingState.Previewing)
+        {
+            ErrorMessage = null;
+            InfoMessage = $"Das Format {failed} hat mit diesem Gerät nicht funktioniert ({_lastFormatError}). " +
+                          $"Zurück auf das Standardformat {SelectedVideoFormat?.ToString() ?? "des Geräts"}.";
+            ErrorReporter.Log(null, "Meldung Aufnahmeseite: " + InfoMessage);
+        }
     }
 
     /// <summary>Höchste Auflösung bis 4K mit mindestens 25 fps, unkomprimiert bevorzugt.</summary>
     private VideoCaptureFormat? BestDefaultFormat() =>
-        VideoFormats.Where(f => f.FrameRate >= 24.9 && f.Width <= 3840)
+        VideoFormats.Where(f => f.FrameRate >= 24.9 && f.Width <= 3840 && !IsBadFormat(f))
                     .OrderByDescending(f => f.Width * f.Height)
                     .ThenByDescending(f => f.FrameRate)
                     .ThenBy(f => f.IsCompressed)
                     .FirstOrDefault()
         ?? VideoFormats.FirstOrDefault();
 
-    private async Task ApplyFormatAsync(VideoCaptureFormat format, bool suggestBitrate)
+    /// <returns>False, wenn das Format nicht gesetzt werden konnte.</returns>
+    private async Task<bool> ApplyFormatAsync(VideoCaptureFormat format, bool suggestBitrate)
     {
         try
         {
@@ -586,10 +651,14 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             PreviewPlayer = _backend.PreviewPlayer;
             if (suggestBitrate) SuggestBitrate(format);
             SaveOptions();
+            return true;
         }
         catch (Exception ex)
         {
-            ShowError("Format konnte nicht gesetzt werden: " + ex.Message);
+            ErrorReporter.Log(ex, $"Format setzen: {format}");
+            _lastFormatError = ex.Message.Trim();
+            ShowError("Format konnte nicht gesetzt werden: " + _lastFormatError);
+            return false;
         }
     }
 
@@ -698,6 +767,12 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     {
         _clock.Stop();
         _elapsed.Stop();
+        if (_recovering && f.SavedFilePath is null)
+        {
+            // Gerät wird ohnehin gerade mit dem Standardformat neu geöffnet, die Meldung dazu folgt danach.
+            ErrorReporter.Log(null, "Gerätefehler während des Rückfalls: " + f.Message);
+            return;
+        }
         ShowError(f.Message + (f.SavedFilePath is not null ? $"\nGesichert: {f.SavedFilePath}" : ""));
         PreviewPlayer = _backend.PreviewPlayer;
         UpdateFreeSpace();

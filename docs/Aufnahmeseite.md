@@ -64,3 +64,12 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
   sonst über den MediaPlayer. Auf echter Hardware prüfen: Sieht die Vorschau doppelt „gegradet“ aus, wirkt der Effekt bereits
   auf den Vorschau-Stream; dann LUT nur noch an einer Stelle anwenden.
 - Ist der Effekt nicht eingebunden, zeigt die Karte eine Warnung (mit Registrieren-Knopf); die LUT wirkt dann nur in der Vorschau.
+
+## Robustheit bei Geräte- und Effektfehlern (ab Agora 1.60)
+
+- Kompressor und LUT werden erst eingebunden, wenn sie eingeschaltet sind. Lässt sich ein Effekt nicht aktivieren,
+  läuft die Aufnahme ohne ihn weiter; die Ursache steht einmal pro Start als „Effekt-Diagnose“ im Protokoll.
+- Bringt ein Videoformat den Treiber oder den Windows-Kameradienst zum Absturz (z. B. „Der Remoteprozeduraufruf ist
+  fehlgeschlagen“), öffnet die App das Gerät mit seinem Standardformat neu und wählt das Format in dieser Sitzung
+  nicht mehr automatisch.
+- `MediaCapture.Failed` wird pro Gerät nur einmal behandelt und außerhalb des Media-Foundation-Rückrufs aufgeräumt.

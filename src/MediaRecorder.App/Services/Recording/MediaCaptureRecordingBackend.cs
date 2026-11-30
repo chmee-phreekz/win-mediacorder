@@ -66,6 +66,29 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
     {
         _compressorSettings = settings.Clamped();
         WriteCompressorProps();
+        // Erst eingeschaltet wird der Effekt eingebunden (nicht schon beim Öffnen des Geräts).
+        if (_compressorSettings.Enabled && !IsCompressorActive && !_compressorAttempted && _capture is not null && _hasAudio)
+            _ = EnsureCompressorAsync();
+    }
+
+    private async Task EnsureCompressorAsync()
+    {
+        try
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                if (_capture is null || !_hasAudio || IsCompressorActive || _compressorAttempted || !_compressorSettings.Enabled) return;
+                if (_state != RecordingState.Previewing) return; // nie während der Aufnahme umbauen
+                await AttachCompressorAsync();
+            }
+            finally { _gate.Release(); }
+            EffectsChanged?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Log(ex, "Kompressor nachträglich einbinden");
+        }
     }
 
     /// <summary>Überträgt die Werte in das PropertySet, das der Effekt bei jedem Audiopuffer prüft.</summary>
@@ -92,6 +115,12 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
     public bool IsLutEffectActive { get; private set; }
     public string? LutEffectError { get; private set; }
     public bool IsLutPreviewActive => _lutPreview is not null;
+    private bool WantLutEffect => _lutSettings.Enabled && !string.IsNullOrEmpty(_lutSettings.Path);
+    private bool _lutAttempted;
+    private bool _compressorAttempted;
+
+    /// <summary>Einbindung von Kompressor oder LUT hat sich geändert (Hintergrund-Thread).</summary>
+    public event EventHandler? EffectsChanged;
     public event EventHandler<bool>? LutPreviewActiveChanged;
     public event EventHandler<SoftwareBitmap>? LutPreviewFrame;
 
@@ -110,6 +139,11 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             _lutSettings = settings;
             _previewTable = table;
             WriteLutProps();
+            if (WantLutEffect && !IsLutEffectActive && !_lutAttempted && _capture is not null && _state == RecordingState.Previewing)
+            {
+                await AttachLutAsync();
+                EffectsChanged?.Invoke(this, EventArgs.Empty);
+            }
             await UpdateLutPreviewAsync();
         }
         finally { _gate.Release(); }
@@ -195,10 +229,12 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         finally { _gate.Release(); }
     }
 
+    /// <summary>Muss unter _gate laufen. Ein Fehlschlag wird nur protokolliert, die Aufnahme bleibt möglich.</summary>
     private async Task AttachLutAsync()
     {
         IsLutEffectActive = false;
         LutEffectError = null;
+        _lutAttempted = true;
         try
         {
             _lutProps = new PropertySet();
@@ -209,15 +245,17 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         catch (Exception ex)
         {
             _lutProps = null;
-            LutEffectError = ex.Message;
             ErrorReporter.Log(ex, "LUT-Effekt einbinden");
+            LutEffectError = EffectDiagnostics.Describe(EffectRegistration.LutClassId, ex);
         }
     }
 
+    /// <summary>Muss unter _gate laufen. Ein Fehlschlag wird nur protokolliert, die Aufnahme bleibt möglich.</summary>
     private async Task AttachCompressorAsync()
     {
         IsCompressorActive = false;
         CompressorError = null;
+        _compressorAttempted = true;
         try
         {
             _compressorProps = new PropertySet();
@@ -229,8 +267,8 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         {
             // Aufnahme bleibt möglich, nur ohne Kompressor. Häufigste Ursache: WinRT.Host.dll fehlt im Ausgabeordner.
             _compressorProps = null;
-            CompressorError = ex.Message;
             ErrorReporter.Log(ex, "Kompressor-Effekt einbinden");
+            CompressorError = EffectDiagnostics.Describe(CompressorEffectClass, ex);
         }
     }
 
@@ -239,6 +277,20 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
     public event EventHandler<RecordingFault>? Faulted;
 
     public IReadOnlyList<VideoCaptureFormat> SupportedFormats => _formats.Select(f => f.Format).ToList();
+
+    /// <summary>Format, mit dem das Gerät gerade läuft (nach dem Öffnen: Standardformat des Treibers).</summary>
+    public VideoCaptureFormat? CurrentFormat
+    {
+        get
+        {
+            var p = _currentProps;
+            if (p is null) return null;
+            return _formats.FirstOrDefault(f => ReferenceEquals(f.Props, p)).Format
+                ?? _formats.FirstOrDefault(f => f.Props.Width == p.Width && f.Props.Height == p.Height
+                       && f.Props.FrameRate.Numerator * p.FrameRate.Denominator == p.FrameRate.Numerator * f.Props.FrameRate.Denominator
+                       && NormalizeSubtype(f.Props.Subtype) == NormalizeSubtype(p.Subtype)).Format;
+        }
+    }
     public MediaPlayer? PreviewPlayer => _previewPlayer;
 
     private void SetState(RecordingState s)
@@ -274,6 +326,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             _hasAudio = audioDeviceId is not null;
 
             var capture = new MediaCapture();
+            Interlocked.Exchange(ref _failedHandled, 0);
             try
             {
                 await capture.InitializeAsync(settings);
@@ -294,11 +347,14 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             _capture = capture;
             _capture.Failed += OnCaptureFailed;
             _capture.RecordLimitationExceeded += OnRecordLimitationExceeded;
+            ErrorReporter.Log(null, $"Gerät geöffnet (Audio: {(_hasAudio ? "ja" : "nein")})");
 
             LoadFormats();
-            await AttachLutAsync();
-            if (_hasAudio) await AttachCompressorAsync();
-            else { IsCompressorActive = false; CompressorError = null; _compressorProps = null; }
+            // Effekte nur einbinden, wenn sie eingeschaltet sind: ein Effekt, der sich auf diesem Rechner nicht
+            // aktivieren lässt, soll die normale Aufnahme nicht berühren.
+            ResetEffects();
+            if (WantLutEffect) await AttachLutAsync();
+            if (_hasAudio && _compressorSettings.Enabled) await AttachCompressorAsync();
             await StartPreviewAsync();
             await UpdateLutPreviewAsync();
             SetState(RecordingState.Previewing);
@@ -353,6 +409,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             if (match.Props is null) return;
 
             var ctrl = _capture.VideoDeviceController;
+            ErrorReporter.Log(null, $"Format setzen: {format}");
             await ctrl.SetMediaStreamPropertiesAsync(MediaStreamType.VideoRecord, match.Props);
 
             // Bei Geräten mit getrenntem Vorschau-Stream die Vorschau möglichst gleich einstellen.
@@ -627,27 +684,62 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
 
     // ---------------------------------------------------------------- Fehler
 
-    private async void OnCaptureFailed(MediaCapture sender, MediaCaptureFailedEventArgs e)
+    private int _failedHandled;
+
+    /// <summary>
+    /// Media Foundation meldet einen Gerätefehler (Gerät getrennt, Treiber oder Kameradienst abgestürzt).
+    /// Kommt oft mehrfach gleichzeitig aus verschiedenen Threads. Wird nur einmal pro Gerät behandelt, und das
+    /// Aufräumen läuft bewusst NICHT im Rückruf-Thread von Media Foundation: MediaCapture im eigenen
+    /// Failed-Rückruf freizugeben, kann die App nativ abstürzen lassen.
+    /// </summary>
+    private void OnCaptureFailed(MediaCapture sender, MediaCaptureFailedEventArgs e)
     {
-        ErrorReporter.Log(null, $"MediaCapture.Failed 0x{e.Code:X8}: {e.Message}");
-        string? saved = null;
-        await _gate.WaitAsync();
+        uint code = 0;
+        string message = "";
+        try { code = e.Code; message = e.Message?.Trim() ?? ""; } catch { }
+        ErrorReporter.Log(null, $"MediaCapture.Failed 0x{code:X8}: {message}");
+
+        if (Interlocked.Exchange(ref _failedHandled, 1) == 1) return; // zweite Meldung zum selben Fehler
+        _ = Task.Run(() => HandleCaptureFailedAsync(sender, code, message));
+    }
+
+    private async Task HandleCaptureFailedAsync(MediaCapture sender, uint code, string message)
+    {
         try
         {
-            saved = await StopInternalAsync(finalizeOnly: true);
-            await ReleaseCaptureAsync();
-            SetState(RecordingState.Faulted);
-        }
-        catch { }
-        finally { _gate.Release(); }
+            string? saved = null;
+            bool handled = false;
+            await _gate.WaitAsync();
+            try
+            {
+                // Inzwischen neu geöffnet (z.B. Rückfall auf ein anderes Format): der alte Fehler betrifft uns nicht mehr.
+                if (ReferenceEquals(sender, _capture))
+                {
+                    saved = await StopInternalAsync(finalizeOnly: true);
+                    ErrorReporter.Log(null, "Gerätefehler: Aufnahme gesichert, Gerät wird freigegeben");
+                    await ReleaseCaptureAsync();
+                    SetState(RecordingState.Faulted);
+                    handled = true;
+                }
+            }
+            finally { _gate.Release(); }
 
-        var msg = (uint)e.Code switch
+            if (!handled) return;
+            var msg = code switch
+            {
+                0xC00D3EA2 or 0x80070490 => "Das Aufnahmegerät wurde getrennt.",
+                0xC00DABE4 => "Das Videogerät wird von einer anderen Anwendung belegt.",
+                0x800706BE or 0x800706BF or 0x800706BA =>
+                    "Der Treiber des Videogeräts oder der Windows-Kameradienst ist abgestürzt. Bitte das Gerät neu auswählen " +
+                    "oder ein anderes Format wählen.",
+                _ => $"Aufnahmefehler: {message} (0x{code:X8})"
+            };
+            Faulted?.Invoke(this, new RecordingFault(msg, null, saved));
+        }
+        catch (Exception ex)
         {
-            0xC00D3EA2 or 0x80070490 => "Das Aufnahmegerät wurde getrennt.",
-            0xC00DABE4 => "Das Videogerät wird von einer anderen Anwendung belegt.",
-            _ => $"Aufnahmefehler: {e.Message} (0x{e.Code:X8})"
-        };
-        Faulted?.Invoke(this, new RecordingFault(msg, null, saved));
+            ErrorReporter.Log(ex, "MediaCapture.Failed behandeln");
+        }
     }
 
     private async void OnRecordLimitationExceeded(MediaCapture sender)
@@ -668,17 +760,34 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
 
     private async Task ReleaseCaptureAsync()
     {
-        await StopLutPreviewAsync(restartPlayerPreview: false);
+        try { await StopLutPreviewAsync(restartPlayerPreview: false); }
+        catch (Exception ex) { ErrorReporter.Log(ex, "LUT-Vorschau beenden"); }
         StopPreview();
         if (_capture is not null)
         {
-            _capture.Failed -= OnCaptureFailed;
-            _capture.RecordLimitationExceeded -= OnRecordLimitationExceeded;
-            try { _capture.Dispose(); } catch { }
+            var capture = _capture;
             _capture = null;
+            try { capture.Failed -= OnCaptureFailed; } catch { }
+            try { capture.RecordLimitationExceeded -= OnRecordLimitationExceeded; } catch { }
+            try { capture.Dispose(); }
+            catch (Exception ex) { ErrorReporter.Log(ex, "MediaCapture freigeben"); }
+            ErrorReporter.Log(null, "Gerät freigegeben");
         }
+        ResetEffects();
         _formats.Clear();
         _currentProps = null;
+    }
+
+    private void ResetEffects()
+    {
+        IsLutEffectActive = false;
+        LutEffectError = null;
+        _lutProps = null;
+        _lutAttempted = false;
+        IsCompressorActive = false;
+        CompressorError = null;
+        _compressorProps = null;
+        _compressorAttempted = false;
     }
 
     public async ValueTask DisposeAsync()

@@ -33,6 +33,9 @@ public interface IRecordingBackend : IAsyncDisposable
 
     Task SetVideoFormatAsync(VideoCaptureFormat format);
 
+    /// <summary>Format, mit dem das Gerät gerade läuft; nach dem Öffnen das Standardformat des Treibers.</summary>
+    VideoCaptureFormat? CurrentFormat { get; }
+
     /// <summary>MediaPlayer mit Live-Vorschau für ein MediaPlayerElement.</summary>
     MediaPlayer? PreviewPlayer { get; }
 
@@ -57,6 +60,9 @@ public interface IRecordingBackend : IAsyncDisposable
     /// <summary>True, wenn der LUT-Effekt im Aufnahmepfad eingebunden ist.</summary>
     bool IsLutEffectActive { get; }
     string? LutEffectError { get; }
+
+    /// <summary>Kompressor oder LUT wurden (nachträglich) eingebunden oder sind gescheitert. Hintergrund-Thread.</summary>
+    event EventHandler? EffectsChanged;
 
     /// <summary>True, solange die Vorschau über die LUT-Bildausgabe statt über den MediaPlayer läuft.</summary>
     bool IsLutPreviewActive { get; }
