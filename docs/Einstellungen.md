@@ -27,7 +27,7 @@ Gesperrt: Geräte, Format, Kompatibilitätsmodus, Codec, Speicherorte. Bedienbar
   Input-Gain, Kompressor ein/aus, Lift, Kurzfassung von Format und Ziel. Zahnrad und „Ändern…“ öffnen den Einstellungs-Tab.
 - **Recordings:** Server ein/aus, Link, QR-Codes, Firewall-Hinweis, Knopf „Server-Einstellungen“.
 
-## Formate testen (ab Brando 2.02)
+## Formate testen (ab Brando 2.03)
 
 Unter „Video-Input“ probiert **Formate testen** jede Auflösung und Bildrate des gewählten Videogeräts einzeln aus.
 
