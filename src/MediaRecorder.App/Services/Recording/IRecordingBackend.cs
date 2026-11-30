@@ -36,6 +36,9 @@ public interface IRecordingBackend : IAsyncDisposable
     /// <summary>Format, mit dem das Gerät gerade läuft; nach dem Öffnen das Standardformat des Treibers.</summary>
     VideoCaptureFormat? CurrentFormat { get; }
 
+    /// <summary>True, wenn das geöffnete Gerät Ton liefert (Audiogerät erfolgreich mit geöffnet).</summary>
+    bool HasAudio { get; }
+
     /// <summary>MediaPlayer mit Live-Vorschau für ein MediaPlayerElement.</summary>
     MediaPlayer? PreviewPlayer { get; }
 

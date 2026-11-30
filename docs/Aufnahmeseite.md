@@ -73,3 +73,14 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
   fehlgeschlagen“), öffnet die App das Gerät mit seinem Standardformat neu und wählt das Format in dieser Sitzung
   nicht mehr automatisch.
 - `MediaCapture.Failed` wird pro Gerät nur einmal behandelt und außerhalb des Media-Foundation-Rückrufs aufgeräumt.
+
+### Ab Agora 1.62
+
+- Die Formatliste kommt weiterhin nur vom Gerät (`GetAvailableMediaStreamProperties`). Gespeichert und beim Start
+  wiederhergestellt wird ein Format erst, wenn es 10 Sekunden ohne Gerätefehler lief.
+- Ein Format, das Treiber oder Kameradienst abstürzen lässt, wird pro Gerät dauerhaft gemerkt
+  (`BadVideoFormats` in den Einstellungen) und nie mehr automatisch gewählt.
+- Fällt das Gerät in der Vorschau aus, öffnet die App es selbst neu: erst mit dem Standardformat, dann mit einem
+  sparsamen Format (bis 1280 Pixel, 25–30 fps). Nach dem dritten Ausfall in Folge hört sie auf und sagt das.
+- Ist ein Audiogerät gewählt, aber kein Ton verfügbar, startet die Aufnahme nicht. Fehlt nur der Kompressor,
+  wird mit unbearbeitetem Ton aufgenommen und das angezeigt.
