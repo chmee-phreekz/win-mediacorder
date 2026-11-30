@@ -1,5 +1,5 @@
 ﻿<#
-  Baut das Sideload-MSIX (x64, self-contained) mit dem Profil MSIX-win-x64.
+  Baut das Sideload-MSIX (x64, .NET framework-abhängig, Windows App SDK im Paket) mit dem Profil MSIX-win-x64.
   Aufruf aus beliebigem Ordner (keine Adminrechte nötig), oder Doppelklick auf Build-Msix.cmd:
     powershell -ExecutionPolicy Bypass -File tools\Build-Msix.ps1
 

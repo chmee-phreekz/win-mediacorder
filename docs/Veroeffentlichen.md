@@ -1,7 +1,8 @@
 # Veröffentlichen (MSIX für andere Rechner)
 
 Das Profil `src/MediaRecorder.App/Properties/PublishProfiles/MSIX-win-x64.pubxml` erzeugt ein **Sideload-MSIX für x64**,
-**self-contained**: .NET 8 und das Windows App SDK sind im Paket enthalten, auf dem Zielrechner muss nichts installiert sein.
+mit dem Windows App SDK im Paket. **.NET 8 ist seit Agora 1.64 nicht mehr im Paket**: Der Zielrechner braucht die
+.NET-8-Laufzeit (x64), `Install-MediaRecorder.ps1` installiert sie bei Bedarf per winget.
 
 ## Paket bauen (ein Klick)
 
@@ -41,11 +42,11 @@ Windows installiert nur signierte MSIX-Pakete, deren Zertifikat der Rechner vert
 3. Alternativ von Hand: `.cer` doppelklicken > Zertifikat installieren > Lokaler Computer >
    „Vertrauenswürdige Personen“, danach die `.msix` doppelklicken.
 
-**.NET-8-Laufzeit für die Effekte:** Die App selbst bringt .NET mit. Die eigenen Effekte (Kompressor, LUT,
-Blenden und Toneffekte im Schnitt) werden aber von Media Foundation über `WinRT.Host.dll` geladen, und das sucht
-eine *installierte* .NET-8-Laufzeit (x64). Fehlt sie, startet die App trotzdem, die Effekte wirken nur nicht.
-`Install-MediaRecorder.ps1` prüft das und bietet die Installation per winget an. Ob genau das die Ursache ist,
-steht nach dem ersten fehlgeschlagenen Einbinden im Protokoll unter „Effekt-Diagnose“.
+**Warum framework-abhängig:** Die eigenen Effekte (Kompressor, LUT, Blenden und Toneffekte im Schnitt) lädt
+Media Foundation über `WinRT.Host.dll`, und das startet .NET immer aus der *installierten* Laufzeit. War die App
+self-contained, liefen zwei .NET-Laufzeiten im selben Prozess, und das Einbinden der LUT stürzte mit
+`MissingMethodException … IWinRTObject.get_QueryInterfaceCache` ab (Agora 1.61–1.63). Framework-abhängig nutzen
+App und Effekte dieselbe Laufzeit.
 
 Der Entwicklermodus ist auf dem Zielrechner **nicht** nötig. Updates: neues Paket genauso installieren,
 Einstellungen bleiben erhalten.
