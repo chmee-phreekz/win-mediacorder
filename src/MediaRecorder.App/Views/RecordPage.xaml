@@ -135,7 +135,7 @@
                                       ToolTipService.ToolTip="Für Geräte, die sonst abstürzen: Standardformat des Geräts, keine Effekte, keine Pegelanzeige." />
                         <InfoBar Severity="Warning" IsClosable="False" Title="Kompatibilitätsmodus aktiv"
                                  IsOpen="{x:Bind ViewModel.CompatibilityMode, Mode=OneWay}"
-                                 Message="Standardformat des Geräts, ohne LUT, Kompressor und VU-Meter.">
+                                 Message="Standardformat des Geräts, ohne LUT, Input-Gain, Kompressor, Lift und VU-Meter.">
                             <InfoBar.ActionButton>
                                 <Button Content="Ausschalten" Command="{x:Bind ViewModel.DisableCompatibilityModeCommand}" />
                             </InfoBar.ActionButton>
@@ -175,8 +175,21 @@
 
                 <Border Style="{StaticResource Card}">
                     <StackPanel Spacing="10">
+                        <!-- Signalweg: Input-Gain → Kompressor → Lift. Gains wirken auch bei ausgeschaltetem Kompressor. -->
                         <Grid>
-                            <TextBlock Text="Kompressor" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0" />
+                            <TextBlock Text="Audio" Style="{StaticResource SectionHeader}" VerticalAlignment="Center" Margin="0" />
+                            <HyperlinkButton HorizontalAlignment="Right" Padding="4,2" Content="Gains auf 0 dB"
+                                             Command="{x:Bind ViewModel.ResetGainsCommand}" />
+                        </Grid>
+                        <Grid>
+                            <TextBlock Text="Input-Gain (vor Kompressor)" />
+                            <TextBlock HorizontalAlignment="Right" FontFamily="Consolas" Text="{x:Bind ViewModel.InputGainText, Mode=OneWay}" />
+                        </Grid>
+                        <Slider Minimum="{x:Bind ViewModel.MinInputGain}" Maximum="{x:Bind ViewModel.MaxInputGain}"
+                                StepFrequency="0.5" SmallChange="0.5" LargeChange="3"
+                                Value="{x:Bind ViewModel.InputGainDb, Mode=TwoWay}" />
+                        <Grid>
+                            <TextBlock Text="Kompressor" VerticalAlignment="Center" FontWeight="SemiBold" />
                             <ToggleSwitch HorizontalAlignment="Right" MinWidth="0" OnContent="" OffContent=""
                                           IsOn="{x:Bind ViewModel.CompressorEnabled, Mode=TwoWay}" />
                         </Grid>
@@ -195,17 +208,17 @@
                             <Slider Minimum="{x:Bind ViewModel.CompressorMinRatio}" Maximum="{x:Bind ViewModel.CompressorMaxRatio}"
                                     StepFrequency="0.1" SmallChange="0.1" LargeChange="1"
                                     Value="{x:Bind ViewModel.CompressorRatio, Mode=TwoWay}" />
-                            <Grid>
-                                <TextBlock Text="Gain" />
-                                <TextBlock HorizontalAlignment="Right" FontFamily="Consolas" Text="{x:Bind ViewModel.GainText, Mode=OneWay}" />
-                            </Grid>
-                            <Slider Minimum="{x:Bind ViewModel.CompressorMinGain}" Maximum="{x:Bind ViewModel.CompressorMaxGain}"
-                                    StepFrequency="0.5" SmallChange="0.5" LargeChange="3"
-                                    Value="{x:Bind ViewModel.CompressorGainDb, Mode=TwoWay}" />
                             <TextBlock Text="{x:Bind ViewModel.GainReductionText, Mode=OneWay}" FontFamily="Consolas"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
+                        <Grid>
+                            <TextBlock Text="Lift (nach Kompressor)" />
+                            <TextBlock HorizontalAlignment="Right" FontFamily="Consolas" Text="{x:Bind ViewModel.GainText, Mode=OneWay}" />
+                        </Grid>
+                        <Slider Minimum="{x:Bind ViewModel.CompressorMinGain}" Maximum="{x:Bind ViewModel.CompressorMaxGain}"
+                                StepFrequency="0.5" SmallChange="0.5" LargeChange="3"
+                                Value="{x:Bind ViewModel.CompressorGainDb, Mode=TwoWay}" />
                         <InfoBar Severity="Warning" IsClosable="False"
                                  IsOpen="{x:Bind ViewModel.CompressorWarning, Mode=OneWay, Converter={StaticResource RecordNotNullToBool}}"
                                  Message="{x:Bind ViewModel.CompressorWarning, Mode=OneWay}">

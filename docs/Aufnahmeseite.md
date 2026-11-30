@@ -103,3 +103,13 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
 - Hat die App ihn nach einem Absturz selbst eingeschaltet, schaltet sie ihn nach einem Update auf eine neuere Version
   einmal selbst wieder aus. Stürzt es erneut ab, geht er beim nächsten Start wieder an. Von Hand geschaltet bleibt er,
   wie er ist.
+
+### Ab Agora 1.66: Input-Gain und Lift
+
+- Die Karte „Audio“ zeigt den Signalweg von oben nach unten: **Input-Gain (vor Kompressor)** −24 … +24 dB,
+  **Kompressor** (Threshold, Ratio), **Lift (nach Kompressor)** −12 … +24 dB. Der Lift ist der frühere
+  Kompressor-„Gain“ (Make-up-Gain), es gibt also keine doppelte Verstärkung.
+- Input-Gain und Lift wirken auch bei ausgeschaltetem Kompressor, auf Aufnahme und VU-Meter. Beides läuft im selben
+  Audioeffekt wie der Kompressor. Er wird nur eingebunden, wenn etwas das Signal verändert (Kompressor an oder ein Gain ≠ 0 dB).
+- Wird ein Gain erst während der Aufnahme verstellt und der Effekt war noch nicht eingebunden, wirkt er ab der nächsten
+  Aufnahme (Hinweis in der Karte). „Gains auf 0 dB“ setzt beide zurück.

@@ -76,7 +76,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         _compressorSettings = settings.Clamped();
         WriteCompressorProps();
         // Erst eingeschaltet wird der Effekt eingebunden (nicht schon beim Öffnen des Geräts).
-        if (_compressorSettings.Enabled && !IsCompressorActive && !_compressorAttempted && _capture is not null && _hasAudio)
+        if (_compressorSettings.IsActive && !IsCompressorActive && !_compressorAttempted && _capture is not null && _hasAudio)
             _ = EnsureCompressorAsync();
     }
 
@@ -87,7 +87,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             await _gate.WaitAsync();
             try
             {
-                if (_capture is null || !_hasAudio || IsCompressorActive || _compressorAttempted || !_compressorSettings.Enabled) return;
+                if (_capture is null || !_hasAudio || IsCompressorActive || _compressorAttempted || !_compressorSettings.IsActive) return;
                 if (_state != RecordingState.Previewing || CompatibilityMode) return; // nie während der Aufnahme umbauen
                 await AttachCompressorAsync();
             }
@@ -110,6 +110,8 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         p["ThresholdDb"] = s.ThresholdDb;
         p["Ratio"] = s.Ratio;
         p["GainDb"] = s.GainDb;
+        p["InputGainDb"] = s.InputGainDb;
+        p["ApplyGainsWhenBypassed"] = s.ApplyGainsWhenBypassed;
         p["Version"] = System.Threading.Interlocked.Increment(ref _compressorVersion);
     }
 
@@ -375,7 +377,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             if (!CompatibilityMode)
             {
                 if (WantLutEffect) await AttachLutAsync();
-                if (_hasAudio && _compressorSettings.Enabled) await AttachCompressorAsync();
+                if (_hasAudio && _compressorSettings.IsActive) await AttachCompressorAsync();
             }
             await StartPreviewAsync();
             if (!CompatibilityMode) await UpdateLutPreviewAsync();

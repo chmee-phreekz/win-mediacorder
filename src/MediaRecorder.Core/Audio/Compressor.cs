@@ -8,18 +8,30 @@ public sealed record CompressorSettings
     public double ThresholdDb { get; init; } = -18;
     /// <summary>Verhältnis n:1 (1 = aus, 20 ≈ Limiter).</summary>
     public double Ratio { get; init; } = 3;
-    /// <summary>Aufholverstärkung (Make-up-Gain) in dB (-12 … +24).</summary>
+    /// <summary>Lift: Verstärkung hinter dem Kompressor (Make-up-Gain) in dB (-12 … +24).</summary>
     public double GainDb { get; init; }
+    /// <summary>Input-Gain: Verstärkung vor dem Kompressor in dB (-24 … +24), bestimmt mit, wie stark er greift.</summary>
+    public double InputGainDb { get; init; }
+    /// <summary>
+    /// Input-Gain und Lift auch bei ausgeschaltetem Kompressor anwenden (Aufnahmeseite). Aus = bei ausgeschaltetem
+    /// Kompressor wird gar nichts verändert (Clip-Effekte im Schnitt).
+    /// </summary>
+    public bool ApplyGainsWhenBypassed { get; init; }
 
     public const double MinThresholdDb = -60, MaxThresholdDb = 0;
     public const double MinRatio = 1, MaxRatio = 20;
     public const double MinGainDb = -12, MaxGainDb = 24;
+    public const double MinInputGainDb = -24, MaxInputGainDb = 24;
+
+    /// <summary>Verändert der Effekt das Signal überhaupt (Kompressor an oder eine Verstärkung ≠ 0 dB)?</summary>
+    public bool IsActive => Enabled || (ApplyGainsWhenBypassed && (Math.Abs(GainDb) >= 0.01 || Math.Abs(InputGainDb) >= 0.01));
 
     public CompressorSettings Clamped() => this with
     {
         ThresholdDb = Math.Clamp(ThresholdDb, MinThresholdDb, MaxThresholdDb),
         Ratio = Math.Clamp(Ratio, MinRatio, MaxRatio),
         GainDb = Math.Clamp(GainDb, MinGainDb, MaxGainDb),
+        InputGainDb = Math.Clamp(InputGainDb, MinInputGainDb, MaxInputGainDb),
     };
 }
 
@@ -91,7 +103,22 @@ public sealed class Compressor
     {
         if (channels <= 0) throw new ArgumentOutOfRangeException(nameof(channels));
         var s = _settings;
-        if (!s.Enabled) { GainReductionDb = 0; return; }
+        GainReductionDb = 0;
+        if (!s.IsActive) return;
+        float inGain = (float)Math.Pow(10, s.InputGainDb / 20);
+
+        if (!s.Enabled)
+        {
+            // Nur Input-Gain und Lift, ohne Kompression.
+            float total = (float)Math.Pow(10, (s.InputGainDb + s.GainDb) / 20);
+            for (int i = 0; i < interleaved.Length; i++)
+            {
+                float v = interleaved[i] * total;
+                if (OutputSafetyClip) v = Math.Clamp(v, -1f, 1f);
+                interleaved[i] = v;
+            }
+            return;
+        }
 
         double makeup = s.GainDb;
         double env = _envelopeDb;
@@ -103,7 +130,7 @@ public sealed class Compressor
             float peak = 0;
             for (int c = 0; c < channels; c++)
             {
-                float a = Math.Abs(interleaved[i + c]);
+                float a = Math.Abs(interleaved[i + c] * inGain);
                 if (a > peak) peak = a;
             }
             double inDb = peak > 1e-6f ? 20 * Math.Log10(peak) : -120;
@@ -113,7 +140,7 @@ public sealed class Compressor
 
             double gr = ComputeGainReductionDb(env, s.ThresholdDb, s.Ratio);
             if (gr < grMin) grMin = gr;
-            float gain = (float)Math.Pow(10, (gr + makeup) / 20);
+            float gain = inGain * (float)Math.Pow(10, (gr + makeup) / 20);
 
             for (int c = 0; c < channels; c++)
             {
