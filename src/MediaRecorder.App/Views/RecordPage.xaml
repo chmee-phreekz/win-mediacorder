@@ -130,6 +130,9 @@
                         <ComboBox Header="Audio" HorizontalAlignment="Stretch"
                                   ItemsSource="{x:Bind ViewModel.AudioDevices}"
                                   SelectedItem="{x:Bind ViewModel.SelectedAudioDevice, Mode=TwoWay}" />
+                        <ToggleSwitch Header="Kompatibilitätsmodus" OnContent="An (wie Kamera-App)" OffContent="Aus"
+                                      IsOn="{x:Bind ViewModel.CompatibilityMode, Mode=TwoWay}"
+                                      ToolTipService.ToolTip="Für Geräte, die sonst abstürzen: Standardformat des Geräts, keine Effekte, keine Pegelanzeige." />
                     </StackPanel>
                 </Border>
 

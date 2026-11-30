@@ -32,6 +32,9 @@ public sealed class RecordingOptions
     /// </summary>
     public System.Collections.Generic.List<string> BadVideoFormats { get; set; } = new();
 
+    /// <summary>Gerät schlicht öffnen wie die Windows-Kamera-App: Standardformat, keine Effekte, keine Pegelanzeige.</summary>
+    public bool CameraCompatibilityMode { get; set; }
+
     public EncodingSettings Encoding { get; set; } = new();
 
     /// <summary>Kompressor für den Audioeingang (wirkt auf Aufnahme und VU-Meter).</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
@@ -100,6 +101,99 @@ public static class ErrorReporter
         });
     }
 
+    // ------------------------------------------------------------ Absturzspuren
+
+    private static readonly object MarkerLock = new();
+    private static string MarkerFile => Path.Combine(LogFolder, "session.marker");
+
+    /// <summary>True, wenn der vorige Programmlauf nicht sauber beendet wurde (nativer Absturz o. ä.).</summary>
+    public static bool PreviousSessionCrashed { get; private set; }
+
+    /// <summary>Letzter mit <see cref="Step"/> gemeldeter Schritt des abgestürzten Laufs.</summary>
+    public static string? PreviousCrashStep { get; private set; }
+
+    /// <summary>
+    /// Protokolliert einen Arbeitsschritt und merkt ihn sich in einer Markerdatei. Stürzt die App nativ ab
+    /// (dann hilft kein try/catch), steht beim nächsten Start dort, wobei es passiert ist.
+    /// </summary>
+    public static void Step(string step)
+    {
+        Log(null, "› " + step);
+        try
+        {
+            lock (MarkerLock)
+            {
+                Directory.CreateDirectory(LogFolder);
+                File.WriteAllText(MarkerFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}\n{step}");
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>Beim Start: Absturz des vorigen Laufs erkennen und Windows-Fehlerberichte dazu ins Protokoll holen.</summary>
+    public static void BeginSession()
+    {
+        try
+        {
+            if (File.Exists(MarkerFile))
+            {
+                var lines = File.ReadAllLines(MarkerFile);
+                PreviousSessionCrashed = true;
+                PreviousCrashStep = lines.Length > 1 ? lines[1] : null;
+                Log(null, $"ACHTUNG: Der vorige Lauf endete unerwartet ({(lines.Length > 0 ? lines[0] : "?")}). " +
+                          $"Letzter Schritt: {PreviousCrashStep ?? "unbekannt"}");
+                _ = Task.Run(LogWindowsCrashReports);
+            }
+        }
+        catch (Exception ex) { Log(ex, "Absturzmarker lesen"); }
+        Step("App gestartet " + AppVersion.Display);
+    }
+
+    /// <summary>Beim sauberen Beenden aufrufen.</summary>
+    public static void EndSession()
+    {
+        Log(null, "App sauber beendet");
+        try { lock (MarkerLock) File.Delete(MarkerFile); } catch { }
+    }
+
+    /// <summary>
+    /// Liest die letzten Einträge von "Application Error", ".NET Runtime" und "Windows Error Reporting" aus dem
+    /// Ereignisprotokoll (24 h), die MediaRecorder betreffen. Dort stehen fehlerhaftes Modul und Ausnahmecode
+    /// eines nativen Absturzes.
+    /// </summary>
+    private static void LogWindowsCrashReports()
+    {
+        try
+        {
+            const string query = "*[System[(Provider[@Name='Application Error'] or Provider[@Name='.NET Runtime'] " +
+                                 "or Provider[@Name='Windows Error Reporting']) and TimeCreated[timediff(@SystemTime) <= 86400000]]]";
+            var psi = new System.Diagnostics.ProcessStartInfo("wevtutil.exe",
+                $"qe Application /c:15 /rd:true /f:text /q:\"{query}\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            using var p = System.Diagnostics.Process.Start(psi);
+            if (p is null) return;
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } Log(null, "Ereignisprotokoll: Zeitüberschreitung"); return; }
+            var text = outTask.Result;
+            var events = text.Split("Event[", StringSplitOptions.RemoveEmptyEntries)
+                             .Where(e => e.Contains("MediaRecorder", StringComparison.OrdinalIgnoreCase))
+                             .Take(5)
+                             .ToList();
+            Log(null, events.Count == 0
+                ? "Ereignisprotokoll: kein Windows-Fehlerbericht zu MediaRecorder in den letzten 24 h"
+                : "Ereignisprotokoll (Windows-Fehlerberichte zu MediaRecorder):\n" +
+                  string.Join("\n", events.Select(e => "Event[" + e.Trim())));
+        }
+        catch (Exception ex) { Log(ex, "Ereignisprotokoll lesen"); }
+    }
+
+    private static int _firstChanceCount;
+
     /// <summary>Registriert die globalen Handler. Aus dem App-Konstruktor aufrufen.</summary>
     public static void RegisterGlobalHandlers(Application app)
     {
@@ -114,6 +208,18 @@ public static class ErrorReporter
         {
             e.SetObserved();
             Report(e.Exception.Flatten().InnerException ?? e.Exception, "Unbeobachteter Task-Fehler");
+        };
+
+        // Auch abgefangene Fehler aus Windows-Komponenten mitschreiben (höchstens 200 pro Lauf): Sie gehen einem
+        // Absturz oft voraus und landen sonst nirgends.
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+        {
+            var ex = e.Exception;
+            if (ex is not (System.Runtime.InteropServices.COMException or MissingMethodException or InvalidCastException
+                           or AccessViolationException or System.Runtime.InteropServices.SEHException or UnauthorizedAccessException))
+                return;
+            if (Interlocked.Increment(ref _firstChanceCount) > 200) return;
+            Log(null, $"(abgefangen) {ex.GetType().Name} 0x{ex.HResult:X8}: {ex.Message.Trim()}\n{new System.Diagnostics.StackTrace(1, false)}");
         };
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>

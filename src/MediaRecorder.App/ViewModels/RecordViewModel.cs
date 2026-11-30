@@ -53,8 +53,11 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             LoadCompressor(_options.Compressor);
             LutEnabled = _options.Lut?.Enabled ?? false;
             LutPath = _options.Lut?.Path;
+            CompatibilityMode = _options.CameraCompatibilityMode;
         }
         finally { _loading = false; }
+        ApplyCrashRecovery();
+        _backend.CompatibilityMode = CompatibilityMode;
         UpdateCodecLists();
 
         // Alle Ereignisse kommen aus Hintergrund-Threads: immer auf den UI-Thread wechseln und Fehler abfangen.
@@ -106,6 +109,43 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         catch (Exception ex) { ErrorReporter.Report(ex, "UI-Aktualisierung (Aufnahme)"); }
     });
 
+    // ------------------------------------------------------------ Kompatibilitätsmodus
+
+    /// <summary>Gerät schlicht öffnen wie die Windows-Kamera-App: Standardformat, keine Effekte, keine Pegelanzeige.</summary>
+    [ObservableProperty] public partial bool CompatibilityMode { get; set; }
+
+    partial void OnCompatibilityModeChanged(bool value)
+    {
+        if (_loading) return;
+        _backend.CompatibilityMode = value;
+        _options.CameraCompatibilityMode = value;
+        RecordingSettingsStore.Save(_options);
+        ErrorReporter.Log(null, $"Kompatibilitätsmodus {(value ? "an" : "aus")}");
+        if (!IsRecording) _ = OpenDevicesAsync(useDeviceDefault: value);
+    }
+
+    /// <summary>
+    /// Ist der vorige Lauf beim Zugriff auf die Kamera abgestürzt, nicht dasselbe noch einmal versuchen:
+    /// gespeichertes Format nicht wiederherstellen und den Kompatibilitätsmodus einschalten.
+    /// </summary>
+    private void ApplyCrashRecovery()
+    {
+        var step = ErrorReporter.PreviousCrashStep;
+        if (!ErrorReporter.PreviousSessionCrashed || step is null || !step.StartsWith("Kamera:", StringComparison.Ordinal)) return;
+        _confirmedFormatKey = null;
+        if (!CompatibilityMode)
+        {
+            _loading = true;
+            CompatibilityMode = true;
+            _loading = false;
+            _options.CameraCompatibilityMode = true;
+            RecordingSettingsStore.Save(_options);
+        }
+        InfoMessage = $"Die App ist beim letzten Mal beim Zugriff auf die Kamera abgestürzt ({step.Substring(8).Trim()}). " +
+                      "Sie öffnet das Gerät jetzt im Kompatibilitätsmodus mit dem Standardformat, ohne Effekte und ohne Pegelanzeige.";
+        ErrorReporter.Log(null, "Meldung Aufnahmeseite: " + InfoMessage);
+    }
+
     // ------------------------------------------------------------ Audiopegel
 
     /// <summary>Neue Pegelwerte für die VU-Anzeige (UI-Thread, ca. 30/s).</summary>
@@ -117,6 +157,8 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     {
         try
         {
+            if (CompatibilityMode) { IsAudioMeterVisible = false; return; } // AudioGraph öffnet das Mikrofon ein zweites Mal
+            ErrorReporter.Step("Kamera: Pegelanzeige starten");
             await _meter.StartAsync(audioId);
             IsAudioMeterVisible = _meter.IsRunning;
         }
@@ -549,6 +591,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
     private async Task OpenDevicesAsync(OpenMode mode)
     {
+        if (CompatibilityMode && mode == OpenMode.Normal) mode = OpenMode.DeviceDefault;
         bool useDeviceDefault = mode != OpenMode.Normal;
         var request = System.Threading.Interlocked.Increment(ref _openRequest);
         VideoCaptureFormat? failedFormat = null;

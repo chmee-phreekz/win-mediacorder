@@ -76,6 +76,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             _shutdownDone = true;
+            Services.ErrorReporter.EndSession();
             Close();
         }
     }
