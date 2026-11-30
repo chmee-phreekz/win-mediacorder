@@ -33,6 +33,8 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     private readonly Stopwatch _elapsed = new();
     private readonly RecordingOptions _options;
     private bool _suppressReinit;
+    /// <summary>True, solange der Konstruktor gespeicherte Werte setzt: die partial On…Changed-Methoden reagieren dann nicht.</summary>
+    private bool _loading;
     private string? _currentFile;
 
     public RecordViewModel(DispatcherQueue ui, IRecordingBackend? backend = null)
@@ -41,12 +43,18 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         _backend = backend ?? new MediaCaptureRecordingBackend();
         _options = RecordingSettingsStore.Load();
 
-        _outputFolder = _options.OutputFolder;
-        _fileNamePattern = _options.FileNamePattern;
-        LoadEncoding(_options.Encoding);
-        LoadCompressor(_options.Compressor);
-        _lutEnabled = _options.Lut?.Enabled ?? false;
-        _lutPath = _options.Lut?.Path;
+        // Gespeicherte Werte übernehmen, ohne die Änderungs-Reaktionen (Speichern, Effekte umbauen ...) auszulösen.
+        _loading = true;
+        try
+        {
+            OutputFolder = _options.OutputFolder;
+            FileNamePattern = _options.FileNamePattern;
+            LoadEncoding(_options.Encoding);
+            LoadCompressor(_options.Compressor);
+            LutEnabled = _options.Lut?.Enabled ?? false;
+            LutPath = _options.Lut?.Path;
+        }
+        finally { _loading = false; }
         UpdateCodecLists();
 
         // Alle Ereignisse kommen aus Hintergrund-Threads: immer auf den UI-Thread wechseln und Fehler abfangen.
@@ -97,7 +105,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Neue Pegelwerte für die VU-Anzeige (UI-Thread, ca. 30/s).</summary>
     public event EventHandler<AudioLevels>? AudioLevelsChanged;
 
-    [ObservableProperty] private bool _isAudioMeterVisible;
+    [ObservableProperty] public partial bool IsAudioMeterVisible { get; set; }
 
     private async Task StartMeterAsync(string? audioId)
     {
@@ -117,16 +125,16 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     // ------------------------------------------------------------ Kompressor
     // Attack, Release und Knie sind nur im Code einstellbar: MediaRecorder.Core.Audio.Compressor (Konstanten).
 
-    [ObservableProperty] private bool _compressorEnabled;
-    [ObservableProperty] private double _compressorThresholdDb = -18;
-    [ObservableProperty] private double _compressorRatio = 3;
-    [ObservableProperty] private double _compressorGainDb;
-    [ObservableProperty] private string _gainReductionText = "";
-    [ObservableProperty] private string? _compressorWarning;
+    [ObservableProperty] public partial bool CompressorEnabled { get; set; }
+    [ObservableProperty] public partial double CompressorThresholdDb { get; set; } = -18;
+    [ObservableProperty] public partial double CompressorRatio { get; set; } = 3;
+    [ObservableProperty] public partial double CompressorGainDb { get; set; }
+    [ObservableProperty] public partial string GainReductionText { get; set; } = "";
+    [ObservableProperty] public partial string? CompressorWarning { get; set; }
     /// <summary>Button „Jetzt registrieren“ zeigen (Effekt nicht registriert, Registrierung möglich).</summary>
-    [ObservableProperty] private bool _canRegisterCompressor;
-    [ObservableProperty] private bool _isRegisteringCompressor;
-    [ObservableProperty] private bool _canRegisterLut;
+    [ObservableProperty] public partial bool CanRegisterCompressor { get; set; }
+    [ObservableProperty] public partial bool IsRegisteringCompressor { get; set; }
+    [ObservableProperty] public partial bool CanRegisterLut { get; set; }
 
     [RelayCommand]
     private async Task RegisterCompressorAsync()
@@ -167,10 +175,10 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     public string RatioText => $"{CompressorRatio:0.0} : 1";
     public string GainText => $"{(CompressorGainDb >= 0 ? "+" : "")}{CompressorGainDb:0.0} dB";
 
-    partial void OnCompressorEnabledChanged(bool value) => ApplyCompressor();
-    partial void OnCompressorThresholdDbChanged(double value) { OnPropertyChanged(nameof(ThresholdText)); ApplyCompressor(); }
-    partial void OnCompressorRatioChanged(double value) { OnPropertyChanged(nameof(RatioText)); ApplyCompressor(); }
-    partial void OnCompressorGainDbChanged(double value) { OnPropertyChanged(nameof(GainText)); ApplyCompressor(); }
+    partial void OnCompressorEnabledChanged(bool value) { if (!_loading) ApplyCompressor(); }
+    partial void OnCompressorThresholdDbChanged(double value) { OnPropertyChanged(nameof(ThresholdText)); if (!_loading) ApplyCompressor(); }
+    partial void OnCompressorRatioChanged(double value) { OnPropertyChanged(nameof(RatioText)); if (!_loading) ApplyCompressor(); }
+    partial void OnCompressorGainDbChanged(double value) { OnPropertyChanged(nameof(GainText)); if (!_loading) ApplyCompressor(); }
 
     private CompressorSettings BuildCompressorSettings() => new CompressorSettings
     {
@@ -224,10 +232,10 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     private void LoadCompressor(CompressorSettings c)
     {
         var s = (c ?? new CompressorSettings()).Clamped();
-        _compressorEnabled = s.Enabled;
-        _compressorThresholdDb = s.ThresholdDb;
-        _compressorRatio = s.Ratio;
-        _compressorGainDb = s.GainDb;
+        CompressorEnabled = s.Enabled;
+        CompressorThresholdDb = s.ThresholdDb;
+        CompressorRatio = s.Ratio;
+        CompressorGainDb = s.GainDb;
         _backend.SetCompressor(s);
         _meter.Compressor.Settings = s;
     }
@@ -236,10 +244,10 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LutName), nameof(HasLut))]
-    private string? _lutPath;
-    [ObservableProperty] private bool _lutEnabled;
-    [ObservableProperty] private string? _lutWarning;
-    [ObservableProperty] private bool _isLutPreviewActive;
+    public partial string? LutPath { get; set; }
+    [ObservableProperty] public partial bool LutEnabled { get; set; }
+    [ObservableProperty] public partial string? LutWarning { get; set; }
+    [ObservableProperty] public partial bool IsLutPreviewActive { get; set; }
 
     public bool HasLut => !string.IsNullOrEmpty(LutPath);
 
@@ -253,7 +261,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
     private bool _suppressLutApply;
 
-    partial void OnLutEnabledChanged(bool value) { if (!_suppressLutApply) _ = ApplyLutAsync(); }
+    partial void OnLutEnabledChanged(bool value) { if (!_suppressLutApply && !_loading) _ = ApplyLutAsync(); }
 
     /// <summary>Vorschau nach Seitenwechsel neu verbinden.</summary>
     public async Task ResumePreviewAsync()
@@ -309,10 +317,10 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<CaptureDeviceInfo> AudioDevices { get; } = new();
     public ObservableCollection<VideoCaptureFormat> VideoFormats { get; } = new();
 
-    [ObservableProperty] private CaptureDeviceInfo? _selectedVideoDevice;
-    [ObservableProperty] private CaptureDeviceInfo? _selectedAudioDevice;
-    [ObservableProperty] private VideoCaptureFormat? _selectedVideoFormat;
-    [ObservableProperty] private MediaPlayer? _previewPlayer;
+    [ObservableProperty] public partial CaptureDeviceInfo? SelectedVideoDevice { get; set; }
+    [ObservableProperty] public partial CaptureDeviceInfo? SelectedAudioDevice { get; set; }
+    [ObservableProperty] public partial VideoCaptureFormat? SelectedVideoFormat { get; set; }
+    [ObservableProperty] public partial MediaPlayer? PreviewPlayer { get; set; }
 
     partial void OnSelectedVideoDeviceChanged(CaptureDeviceInfo? value) { if (!_suppressReinit) _ = OpenDevicesAsync(); }
     partial void OnSelectedAudioDeviceChanged(CaptureDeviceInfo? value) { if (!_suppressReinit) _ = OpenDevicesAsync(); }
@@ -339,14 +347,14 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Der Windows-AAC-Encoder kann nur 96/128/160/192 kbit/s, WMA mehr.</summary>
     public ObservableCollection<double> AudioBitrates { get; } = new();
 
-    [ObservableProperty] private ContainerFormat _container;
-    [ObservableProperty] private VideoCodec _videoCodec;
-    [ObservableProperty] private AudioCodec _audioCodec;
+    [ObservableProperty] public partial ContainerFormat Container { get; set; }
+    [ObservableProperty] public partial VideoCodec VideoCodec { get; set; }
+    [ObservableProperty] public partial AudioCodec AudioCodec { get; set; }
     /// <summary>Video-Bitrate in Mbit/s.</summary>
-    [ObservableProperty] private double _videoBitrateMbps = 16;
+    [ObservableProperty] public partial double VideoBitrateMbps { get; set; } = 16;
     /// <summary>Audio-Bitrate in kbit/s (bei verlustfreien Codecs ignoriert).</summary>
-    [ObservableProperty] private double _audioBitrateKbps = 192;
-    [ObservableProperty] private string? _codecWarning;
+    [ObservableProperty] public partial double AudioBitrateKbps { get; set; } = 192;
+    [ObservableProperty] public partial string? CodecWarning { get; set; }
 
     // ComboBox.SelectedItem ist object und wird beim Leeren der Liste null.
     // Diese Brücken-Properties ignorieren null statt einen ungültigen Cast zu riskieren.
@@ -355,16 +363,18 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     public object? AudioCodecItem { get => AudioCodec; set { if (value is AudioCodec v) AudioCodec = v; } }
     public object? AudioBitrateItem { get => AudioBitrateKbps; set { if (value is double v) AudioBitrateKbps = v; } }
 
-    partial void OnAudioBitrateKbpsChanged(double value) { OnPropertyChanged(nameof(AudioBitrateItem)); UpdateFreeSpace(); }
+    partial void OnAudioBitrateKbpsChanged(double value) { OnPropertyChanged(nameof(AudioBitrateItem)); if (!_loading) UpdateFreeSpace(); }
 
     partial void OnVideoCodecChanged(VideoCodec value)
     {
         OnPropertyChanged(nameof(VideoCodecItem));
+        if (_loading) return;
         _ = ValidateCodecAsync();
     }
     partial void OnAudioCodecChanged(AudioCodec value)
     {
         OnPropertyChanged(nameof(AudioCodecItem));
+        if (_loading) return;
         UpdateAudioBitrates();
         OnPropertyChanged(nameof(IsAudioBitrateEditable));
         _ = ValidateCodecAsync();
@@ -372,11 +382,13 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     partial void OnContainerChanged(ContainerFormat value)
     {
         OnPropertyChanged(nameof(ContainerItem));
+        if (_loading) return;
         UpdateCodecLists();
         _ = ValidateCodecAsync();
     }
     partial void OnVideoBitrateMbpsChanged(double value)
     {
+        if (_loading) return;
         // NumberBox liefert NaN, wenn das Feld geleert wird.
         if (double.IsNaN(value) || value <= 0) { VideoBitrateMbps = 16; return; }
         UpdateFreeSpace();
@@ -414,18 +426,18 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
     // ------------------------------------------------------------ Ausgabe
 
-    [ObservableProperty] private string _outputFolder;
-    [ObservableProperty] private string _fileNamePattern;
-    [ObservableProperty] private string _freeSpaceText = "";
+    [ObservableProperty] public partial string OutputFolder { get; set; }
+    [ObservableProperty] public partial string FileNamePattern { get; set; }
+    [ObservableProperty] public partial string FreeSpaceText { get; set; } = "";
 
-    partial void OnOutputFolderChanged(string value) => UpdateFreeSpace();
+    partial void OnOutputFolderChanged(string value) { if (!_loading) UpdateFreeSpace(); }
 
     // ------------------------------------------------------------ Status
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRecording), nameof(IsPaused), nameof(IsBusy), nameof(CanEditSettings), nameof(RecordButtonText), nameof(StateText))]
     [NotifyCanExecuteChangedFor(nameof(ToggleRecordCommand), nameof(PauseCommand))]
-    private RecordingState _state = RecordingState.Idle;
+    public partial RecordingState State { get; set; } = RecordingState.Idle;
 
     public bool IsRecording => State is RecordingState.Recording or RecordingState.Paused;
     public bool IsPaused => State == RecordingState.Paused;
@@ -445,10 +457,10 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         _ => ""
     };
 
-    [ObservableProperty] private string _elapsedText = "00:00:00";
-    [ObservableProperty] private string _fileSizeText = "";
-    [ObservableProperty] private string? _errorMessage;
-    [ObservableProperty] private string? _infoMessage;
+    [ObservableProperty] public partial string ElapsedText { get; set; } = "00:00:00";
+    [ObservableProperty] public partial string FileSizeText { get; set; } = "";
+    [ObservableProperty] public partial string? ErrorMessage { get; set; }
+    [ObservableProperty] public partial string? InfoMessage { get; set; }
 
     partial void OnStateChanged(RecordingState value)
     {
@@ -840,11 +852,11 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
     private void LoadEncoding(EncodingSettings e)
     {
-        _container = e.Container;
-        _videoCodec = e.VideoCodec;
-        _audioCodec = e.AudioCodec;
-        if (e.VideoBitrateKbps > 0) _videoBitrateMbps = e.VideoBitrateKbps / 1000.0;
-        if (e.AudioBitrateKbps > 0) _audioBitrateKbps = e.AudioBitrateKbps;
+        Container = e.Container;
+        VideoCodec = e.VideoCodec;
+        AudioCodec = e.AudioCodec;
+        if (e.VideoBitrateKbps > 0) VideoBitrateMbps = e.VideoBitrateKbps / 1000.0;
+        if (e.AudioBitrateKbps > 0) AudioBitrateKbps = e.AudioBitrateKbps;
     }
 
     private void SaveOptions()

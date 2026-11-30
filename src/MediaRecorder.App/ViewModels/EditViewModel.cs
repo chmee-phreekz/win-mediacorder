@@ -63,7 +63,7 @@ public sealed partial class MediaAssetItem : ObservableObject
         _ => $"{Asset.Width}×{Asset.Height} · {Asset.FrameRate:0.##} fps · {Timecode.Format(Asset.Duration, 0)[..8]}{(Asset.HasAudio ? "" : " · ohne Ton")}",
     };
 
-    [ObservableProperty] private BitmapImage? _thumbnail;
+    [ObservableProperty] public partial BitmapImage? Thumbnail { get; set; }
 }
 
 public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
@@ -119,35 +119,40 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         });
         _preview.Builder.PeakProvider = PeakFor;
 
-        _format = ProjectFormat.All[0];
+        _loading = true;
+        Format = ProjectFormat.All[0]; // Vorgabe, nicht vom Benutzer gewählt
+        _loading = false;
     }
+
+    /// <summary>True, solange der Konstruktor Vorgaben setzt: OnFormatChanged reagiert dann nicht.</summary>
+    private bool _loading;
 
     public Timeline Timeline { get; } = new();
     public ObservableCollection<MediaAssetItem> Assets { get; } = new();
     public IReadOnlyList<ProjectFormat> Formats => ProjectFormat.All;
     public MediaPlayer Player => _preview.Player;
 
-    [ObservableProperty] private MediaAssetItem? _selectedAsset;
-    [ObservableProperty] private Guid? _selectedClipId;
-    [ObservableProperty] private TimeSpan _playhead;
-    [ObservableProperty] private TimeSpan? _inPoint;
-    [ObservableProperty] private TimeSpan? _outPoint;
+    [ObservableProperty] public partial MediaAssetItem? SelectedAsset { get; set; }
+    [ObservableProperty] public partial Guid? SelectedClipId { get; set; }
+    [ObservableProperty] public partial TimeSpan Playhead { get; set; }
+    [ObservableProperty] public partial TimeSpan? InPoint { get; set; }
+    [ObservableProperty] public partial TimeSpan? OutPoint { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowScrubFrame))]
-    private bool _isPlaying;
+    public partial bool IsPlaying { get; set; }
 
     /// <summary>Einzelbild an der Abspielposition, angezeigt im Stillstand über dem Player (siehe PreviewController).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowScrubFrame))]
-    private BitmapImage? _scrubFrame;
+    public partial BitmapImage? ScrubFrame { get; set; }
 
     public bool ShowScrubFrame => ScrubFrame is not null && !IsPlaying;
-    [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string? _errorMessage;
-    [ObservableProperty] private string? _infoMessage;
-    [ObservableProperty] private bool _isExporting;
-    [ObservableProperty] private double _exportProgress;
-    [ObservableProperty] private ProjectFormat _format;
+    [ObservableProperty] public partial bool IsBusy { get; set; }
+    [ObservableProperty] public partial string? ErrorMessage { get; set; }
+    [ObservableProperty] public partial string? InfoMessage { get; set; }
+    [ObservableProperty] public partial bool IsExporting { get; set; }
+    [ObservableProperty] public partial double ExportProgress { get; set; }
+    [ObservableProperty] public partial ProjectFormat Format { get; set; }
 
     public string PlayheadText => Timecode.Format(Playhead, Format.FrameRate);
     public string DurationText => Timecode.Format(Timeline.Duration, Format.FrameRate);
@@ -184,6 +189,7 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
 
     partial void OnFormatChanged(ProjectFormat value)
     {
+        if (_loading) return;
         _formatChosenByUser = true;
         OnPropertyChanged(nameof(PreviewAspect));
         OnPropertyChanged(nameof(PlayheadText));

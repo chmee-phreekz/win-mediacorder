@@ -16,10 +16,39 @@
     <!-- Ohne Angabe würde AnyCPU gebaut und das x86-WinRT.Host.dll kopiert. -->
     <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
     <CsWinRTComponent>true</CsWinRTComponent>
+    <!--
+      Schlägt der CsWinRT-Generator fehl (Warnung CS8785 "Incorrect function"), fehlt der Komponente der generierte
+      WinRT-Code samt Aktivierungsfabrik, und kein Effekt lässt sich aktivieren (0x80040150).
+    -->
+    <!-- Ausgabe von cswinrt.exe nach obj\...\Generated Files\log.txt, falls der Generator doch scheitert. -->
+    <CsWinRTEnableLogging>true</CsWinRTEnableLogging>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
+
+  <!--
+    Windows-Metadaten für cswinrt.exe aus dem .NET-Paket Microsoft.Windows.SDK.NET.Ref statt aus einem installierten
+    Windows SDK. Standard wäre "-input 10.0.19041.0", das verlangt genau diese Version unter
+    C:\Program Files (x86)\Windows Kits\10\UnionMetadata. Fehlt sie (Visual Studio installiert meist nur das neueste SDK),
+    beendet sich cswinrt.exe mit Code 1 und der Build meldet nur CS8785 "Incorrect function".
+  -->
+  <Target Name="MrUsePackagedWindowsMetadata"
+          DependsOnTargets="ResolveTargetingPackAssets"
+          BeforeTargets="CsWinRTPrepareProjection;GenerateMSBuildEditorConfigFileShouldRun">
+    <ItemGroup>
+      <_MrWinSdkRef Include="@(ResolvedTargetingPack)" Condition="'%(ResolvedTargetingPack.Identity)' == 'Microsoft.Windows.SDK.NET.Ref'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_MrWinMdDir Condition="'@(_MrWinSdkRef)' != ''">%(_MrWinSdkRef.Path)\winmd</_MrWinMdDir>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_MrWinMdDir)' != '' and Exists('$(_MrWinMdDir)\Windows.Foundation.FoundationContract.winmd')">
+      <!-- Der Generator setzt den Wert ohne Anführungszeichen in die Kommandozeile. -->
+      <CsWinRTWindowsMetadata Condition="!$(_MrWinMdDir.Contains(' '))">$(_MrWinMdDir)</CsWinRTWindowsMetadata>
+      <CsWinRTWindowsMetadata Condition="$(_MrWinMdDir.Contains(' '))">"$(_MrWinMdDir)"</CsWinRTWindowsMetadata>
+    </PropertyGroup>
+    <Message Importance="high" Text="MediaRecorder.Effects: Windows-Metadaten für cswinrt: $(CsWinRTWindowsMetadata)" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.2.0" />
