@@ -9,8 +9,5 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- QR-Codes für die Download-Links (MIT-Lizenz, ohne System.Drawing). -->
-    <PackageReference Include="QRCoder" Version="1.6.0" />
-  </ItemGroup>
+  <!-- Bewusst ohne NuGet-Abhängigkeiten: Pakete wie QRCoder ziehen unter Windows System.Drawing.Common nach (APPX1101 im MSIX). -->
 </Project>

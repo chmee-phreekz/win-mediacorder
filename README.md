@@ -1,6 +1,6 @@
 # MediaRecorder für Windows
 
-**Aktuelle Version: Agora 1.67**
+**Aktuelle Version: Brando 2.00**
 
 WinUI-3-Anwendung (C#, Dark Mode) zum Aufnehmen und einfachen Schneiden von Video.
 
@@ -27,5 +27,5 @@ Tests: `dotnet test tests/MediaRecorder.Core.Tests`
 
 ## Version
 
-Zentral in `Version.props`: Hauptversion als Buchstabe mit Namen (A = Agora), Subversion bei jedem Push um 0.01 erhöhen. Mitziehen: `Identity Version` in `Package.appxmanifest` (1.64 → 1.64.0.0) und „Aktuelle Version“ oben in dieser README.
-Angezeigt in der Titelleiste, z.B. „Media Recorder · Agora 1.64“.
+Zentral in `Version.props`: Hauptversion als Buchstabe mit Namen (A = Agora bis 1.67, B = Brando ab 2.00), Subversion bei jedem Push um 0.01 erhöhen. Mitziehen: `Identity Version` in `Package.appxmanifest` (2.00 → 2.0.0.0, 2.01 → 2.1.0.0, ohne führende Nullen) und „Aktuelle Version“ oben in dieser README.
+Angezeigt in der Titelleiste, z.B. „Media Recorder · Brando 2.00“.
