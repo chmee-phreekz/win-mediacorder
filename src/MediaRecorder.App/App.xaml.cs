@@ -18,7 +18,6 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Services.ErrorReporter.Initialize(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
-        Services.ErrorReporter.Log(null, "App gestartet");
 
         // Zweite, elevierte Instanz nur zum Registrieren des Kompressor-Effekts: kein Fenster, sofort beenden.
         if (Services.Recording.EffectRegistration.HandleCommandLine(Environment.GetCommandLineArgs()) is int exitCode)
@@ -26,6 +25,7 @@ public partial class App : Application
             Environment.Exit(exitCode);
             return;
         }
+        Services.ErrorReporter.BeginSession();
 
         MainWindow = new MainWindow();
         MainWindow.Activate();

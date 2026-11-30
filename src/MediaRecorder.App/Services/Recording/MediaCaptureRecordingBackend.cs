@@ -47,6 +47,12 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
     private MediaCaptureFailedEventHandler? _failedHandler;
 
     public bool HasAudio => _capture is not null && _hasAudio;
+
+    /// <summary>
+    /// Kompatibilitätsmodus: Gerät so schlicht öffnen wie die Windows-Kamera-App (Puffer im Arbeitsspeicher,
+    /// keine eigenen Effekte). Für Geräte, deren Treiber oder Kameradienst mit dem normalen Weg abstürzt.
+    /// </summary>
+    public bool CompatibilityMode { get; set; }
     private List<(VideoCaptureFormat Format, VideoEncodingProperties Props)> _formats = new();
     private VideoEncodingProperties? _currentProps;
     private RecordingState _state = RecordingState.Idle;
@@ -82,7 +88,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             try
             {
                 if (_capture is null || !_hasAudio || IsCompressorActive || _compressorAttempted || !_compressorSettings.Enabled) return;
-                if (_state != RecordingState.Previewing) return; // nie während der Aufnahme umbauen
+                if (_state != RecordingState.Previewing || CompatibilityMode) return; // nie während der Aufnahme umbauen
                 await AttachCompressorAsync();
             }
             finally { _gate.Release(); }
@@ -142,7 +148,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             _lutSettings = settings;
             _previewTable = table;
             WriteLutProps();
-            if (WantLutEffect && !IsLutEffectActive && !_lutAttempted && _capture is not null && _state == RecordingState.Previewing)
+            if (WantLutEffect && !IsLutEffectActive && !_lutAttempted && _capture is not null && _state == RecordingState.Previewing && !CompatibilityMode)
             {
                 await AttachLutAsync();
                 EffectsChanged?.Invoke(this, EventArgs.Empty);
@@ -179,6 +185,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         try
         {
             var props = _currentProps;
+            ErrorReporter.Step("Kamera: LUT-Vorschau starten");
             var renderer = await LutPreviewRenderer.StartAsync(_capture!, _previewSource!,
                 props?.Width ?? 0, props?.Height ?? 0, _previewTable!);
             renderer.FrameReady += (_, bmp) => LutPreviewFrame?.Invoke(this, bmp);
@@ -242,6 +249,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         {
             _lutProps = new PropertySet();
             WriteLutProps();
+            ErrorReporter.Step("Kamera: LUT-Effekt einbinden");
             await _capture!.AddVideoEffectAsync(new VideoEffectDefinition(EffectRegistration.LutClassId, _lutProps), MediaStreamType.VideoRecord);
             IsLutEffectActive = true;
         }
@@ -263,6 +271,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         {
             _compressorProps = new PropertySet();
             WriteCompressorProps();
+            ErrorReporter.Step("Kamera: Kompressor einbinden");
             await _capture!.AddAudioEffectAsync(new AudioEffectDefinition(CompressorEffectClass, _compressorProps));
             IsCompressorActive = true;
         }
@@ -321,18 +330,21 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
                     ? StreamingCaptureMode.Video
                     : StreamingCaptureMode.AudioAndVideo,
                 SharingMode = MediaCaptureSharingMode.ExclusiveControl,
-                MemoryPreference = MediaCaptureMemoryPreference.Auto,
+                MemoryPreference = CompatibilityMode ? MediaCaptureMemoryPreference.Cpu : MediaCaptureMemoryPreference.Auto,
                 PhotoCaptureSource = PhotoCaptureSource.Auto,
             };
             if (audioDeviceId is not null)
                 settings.AudioDeviceId = audioDeviceId;
             _hasAudio = audioDeviceId is not null;
 
+            ErrorReporter.Step($"Kamera: öffnen (Video {videoDeviceId}, Audio {audioDeviceId ?? "keins"}, " +
+                               $"Modus {(CompatibilityMode ? "kompatibel" : "normal")})");
             var capture = new MediaCapture();
             Interlocked.Exchange(ref _failedHandled, 0);
             try
             {
                 await capture.InitializeAsync(settings);
+                ErrorReporter.Step("Kamera: InitializeAsync fertig");
             }
             catch (UnauthorizedAccessException ex)
             {
@@ -356,14 +368,19 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             ErrorReporter.Log(null, $"Gerät geöffnet (Audio: {(_hasAudio ? "ja" : "nein")})");
 
             LoadFormats();
+            LogDeviceDetails();
             // Effekte nur einbinden, wenn sie eingeschaltet sind: ein Effekt, der sich auf diesem Rechner nicht
             // aktivieren lässt, soll die normale Aufnahme nicht berühren.
             ResetEffects();
-            if (WantLutEffect) await AttachLutAsync();
-            if (_hasAudio && _compressorSettings.Enabled) await AttachCompressorAsync();
+            if (!CompatibilityMode)
+            {
+                if (WantLutEffect) await AttachLutAsync();
+                if (_hasAudio && _compressorSettings.Enabled) await AttachCompressorAsync();
+            }
             await StartPreviewAsync();
-            await UpdateLutPreviewAsync();
+            if (!CompatibilityMode) await UpdateLutPreviewAsync();
             SetState(RecordingState.Previewing);
+            ErrorReporter.Step("Kamera: Vorschau läuft");
         }
         catch
         {
@@ -396,6 +413,31 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         _currentProps = ctrl.GetMediaStreamProperties(MediaStreamType.VideoRecord) as VideoEncodingProperties;
     }
 
+    /// <summary>Was das Gerät meldet: Quellen, aktuelles Format, Anzahl Formate. Nur fürs Protokoll, wirft nie.</summary>
+    private void LogDeviceDetails()
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder("Gerätedetails:");
+            var ctrl = _capture!.VideoDeviceController;
+            foreach (var kind in new[] { MediaStreamType.VideoRecord, MediaStreamType.VideoPreview })
+            {
+                var cur = ctrl.GetMediaStreamProperties(kind) as VideoEncodingProperties;
+                var count = ctrl.GetAvailableMediaStreamProperties(kind).Count;
+                sb.Append($"\n  {kind}: aktuell {(cur is null ? "-" : $"{cur.Width}x{cur.Height} {cur.Subtype} {cur.FrameRate.Numerator}/{cur.FrameRate.Denominator}")}, {count} Formate");
+            }
+            foreach (var src in _capture.FrameSources.Values)
+                sb.Append($"\n  Quelle {src.Info.Id}: {src.Info.SourceKind}/{src.Info.MediaStreamType}, " +
+                          $"{src.SupportedFormats.Count} Formate, aktuell {src.CurrentFormat?.VideoFormat?.Width}x{src.CurrentFormat?.VideoFormat?.Height} {src.CurrentFormat?.Subtype}");
+            sb.Append($"\n  Unterstützte Formate (Aufnahme): {string.Join(", ", _formats.Select(f => f.Format.ToString()))}");
+            ErrorReporter.Log(null, sb.ToString());
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Log(ex, "Gerätedetails lesen");
+        }
+    }
+
     private static string NormalizeSubtype(string s) => s.ToUpperInvariant() switch
     {
         "MJPG" or "MJPEG" => "MJPG",
@@ -416,6 +458,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
 
             var ctrl = _capture.VideoDeviceController;
             ErrorReporter.Log(null, $"Format setzen: {format}");
+            ErrorReporter.Step($"Kamera: Format setzen {format}");
             await ctrl.SetMediaStreamPropertiesAsync(MediaStreamType.VideoRecord, match.Props);
 
             // Bei Geräten mit getrenntem Vorschau-Stream die Vorschau möglichst gleich einstellen.
@@ -445,6 +488,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
 
     private Task StartPreviewAsync()
     {
+        ErrorReporter.Step("Kamera: Vorschau verbinden");
         StopPreview();
 
         // In WinUI 3 gibt es kein CaptureElement: Vorschau über MediaFrameSource -> MediaSource -> MediaPlayer.
@@ -550,8 +594,12 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
 
             try
             {
+                ErrorReporter.Step($"Kamera: Aufnahme vorbereiten ({profile.Video?.Subtype} {profile.Video?.Width}x{profile.Video?.Height}, " +
+                                   $"Ton {(profile.Audio is null ? "nein" : profile.Audio.Subtype)})");
                 _recording = await _capture.PrepareLowLagRecordToStorageFileAsync(profile, file);
+                ErrorReporter.Step("Kamera: Aufnahme starten");
                 await _recording.StartAsync();
+                ErrorReporter.Step("Kamera: Aufnahme läuft");
             }
             catch
             {
@@ -672,6 +720,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         SetState(RecordingState.Stopping);
         try
         {
+            ErrorReporter.Step("Kamera: Aufnahme beenden");
             await _recording.StopAsync();
         }
         catch { /* Gerät evtl. weg; FinishAsync versucht trotzdem, die Datei abzuschließen. */ }
@@ -776,6 +825,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             try { if (_failedHandler is not null) capture.Failed -= _failedHandler; } catch { }
             _failedHandler = null;
             try { capture.RecordLimitationExceeded -= OnRecordLimitationExceeded; } catch { }
+            ErrorReporter.Step("Kamera: Gerät freigeben");
             try { capture.Dispose(); }
             catch (Exception ex) { ErrorReporter.Log(ex, "MediaCapture freigeben"); }
             ErrorReporter.Log(null, "Gerät freigegeben");

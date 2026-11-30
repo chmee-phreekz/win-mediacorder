@@ -84,3 +84,14 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
   sparsamen Format (bis 1280 Pixel, 25–30 fps). Nach dem dritten Ausfall in Folge hört sie auf und sagt das.
 - Ist ein Audiogerät gewählt, aber kein Ton verfügbar, startet die Aufnahme nicht. Fehlt nur der Kompressor,
   wird mit unbearbeitetem Ton aufgenommen und das angezeigt.
+
+### Ab Agora 1.63: Absturzspuren und Kompatibilitätsmodus
+
+- Jeder Schritt beim Kamerazugriff steht als „› Kamera: …“ im Protokoll und zusätzlich in `logs\session.marker`.
+  Stürzt die App nativ ab, meldet der nächste Start „ACHTUNG: Der vorige Lauf endete unerwartet“ mit dem letzten
+  Schritt und holt die Windows-Fehlerberichte (Ereignisprotokoll, Anwendung) zu MediaRecorder ins Protokoll.
+- Abgefangene COM- und Laufzeitfehler (höchstens 200 pro Lauf) werden als „(abgefangen)“ mit Aufrufstapel protokolliert.
+- Nach dem Öffnen stehen die Gerätedetails im Protokoll: Quellen, aktuelles Format, alle Formate.
+- **Kompatibilitätsmodus** (Schalter unter „Eingänge“): Gerät wie die Windows-Kamera-App öffnen, also Standardformat,
+  Puffer im Arbeitsspeicher, keine eigenen Effekte, keine Pegelanzeige. Schaltet sich automatisch ein, wenn der
+  vorige Lauf beim Kamerazugriff abgestürzt ist.
