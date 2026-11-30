@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MediaRecorder.App.Services;
 using MediaRecorder.App.Services.Recording;
+using MediaRecorder.App.Services.Sharing;
 using MediaRecorder.Core.Audio;
 using MediaRecorder.Core.Devices;
 using MediaRecorder.Core.Encoding;
@@ -56,6 +57,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             CompatibilityMode = _options.CameraCompatibilityMode;
         }
         finally { _loading = false; }
+        RecordingsLocation.OutputFolder = OutputFolder;
         if (!ApplyCrashRecovery()) ResetAutoCompatibilityAfterUpdate();
         _backend.CompatibilityMode = CompatibilityMode;
         UpdateCodecLists();
@@ -528,7 +530,12 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] public partial string FileNamePattern { get; set; }
     [ObservableProperty] public partial string FreeSpaceText { get; set; } = "";
 
-    partial void OnOutputFolderChanged(string value) { if (!_loading) UpdateFreeSpace(); }
+    partial void OnOutputFolderChanged(string value)
+    {
+        if (_loading) return;
+        UpdateFreeSpace();
+        RecordingsLocation.OutputFolder = value; // Recordings-Ordner zieht mit
+    }
 
     // ------------------------------------------------------------ Status
 

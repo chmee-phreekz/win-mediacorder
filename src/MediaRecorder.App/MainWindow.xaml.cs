@@ -9,10 +9,12 @@ namespace MediaRecorder.App;
 
 public sealed partial class MainWindow : Window
 {
-    // Beide Seiten leben über die ganze Sitzung: eine laufende Aufnahme oder ein Export
-    // läuft weiter, wenn man die Seite wechselt.
+    // Alle Seiten leben über die ganze Sitzung: eine laufende Aufnahme, ein Export oder der
+    // Download-Server läuft weiter, wenn man die Seite wechselt.
+    // RecordPage zuerst: sie meldet den Aufnahmeordner, aus dem sich der Recordings-Ordner ergibt.
     private readonly RecordPage _recordPage = new();
     private readonly EditPage _editPage = new();
+    private readonly RecordingsPage _recordingsPage = new();
     private bool _shutdownDone;
 
     public MainWindow()
@@ -27,14 +29,16 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         AppWindow.Closing += OnClosing;
 
-        // Beide Seiten liegen dauerhaft im Fenster und werden nur ein- und ausgeblendet.
+        // Alle Seiten liegen dauerhaft im Fenster und werden nur ein- und ausgeblendet.
         // Ein MediaPlayerElement, das aus dem visuellen Baum genommen und wieder eingehängt wird
         // (Frame.Content-Wechsel), führt in WinUI 3 zu nativen Abstürzen (0xC000027B).
         // Das Grid entsteht hier im Code, damit es nicht vom generierten XAML-Code abhängt.
         _editPage.Visibility = Visibility.Collapsed;
+        _recordingsPage.Visibility = Visibility.Collapsed;
         var pageHost = new Grid();
         pageHost.Children.Add(_recordPage);
         pageHost.Children.Add(_editPage);
+        pageHost.Children.Add(_recordingsPage);
         Nav.Content = pageHost;
 
         Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First();
@@ -47,11 +51,15 @@ public sealed partial class MainWindow : Window
             var tag = (args.SelectedItem as NavigationViewItem)?.Tag as string;
             Services.ErrorReporter.Log(null, $"Seitenwechsel: {tag}");
             bool edit = tag == "edit";
-            // Nur Sichtbarkeit umschalten, nie aus dem Baum entfernen (siehe MainWindow.xaml).
-            _recordPage.Visibility = edit ? Visibility.Collapsed : Visibility.Visible;
+            bool recordings = tag == "recordings";
+            bool record = !edit && !recordings;
+            // Nur Sichtbarkeit umschalten, nie aus dem Baum entfernen (siehe Konstruktor).
+            _recordPage.Visibility = record ? Visibility.Visible : Visibility.Collapsed;
             _editPage.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
-            _recordPage.SetActive(!edit);
+            _recordingsPage.Visibility = recordings ? Visibility.Visible : Visibility.Collapsed;
+            _recordPage.SetActive(record);
             _editPage.SetActive(edit);
+            _recordingsPage.SetActive(recordings);
         }
         catch (Exception ex)
         {
@@ -72,6 +80,7 @@ public sealed partial class MainWindow : Window
             // Laufende Aufnahme sauber finalisieren, sonst ist die MP4-Datei unbrauchbar.
             await _recordPage.ShutdownAsync();
             await _editPage.ShutdownAsync();
+            await _recordingsPage.ShutdownAsync();
         }
         finally
         {

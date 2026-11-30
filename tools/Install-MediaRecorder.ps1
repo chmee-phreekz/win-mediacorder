@@ -7,7 +7,11 @@
   2. Installiert das MSIX-Paket für den angemeldeten Benutzer.
   3. Stellt sicher, dass die .NET-8-Laufzeit (x64) installiert ist. Die App bringt .NET seit Agora 1.64 nicht mehr
      selbst mit, damit App und Effekte (Kompressor, LUT) dieselbe Laufzeit nutzen. Fehlt sie, wird sie per winget installiert.
+  4. Gibt in der Windows-Firewall den Port des Download-Servers (Seite „Recordings“, Standard 8090) frei,
+     nur für Geräte aus dem lokalen Subnetz. Anderer Port: -DownloadPort 8091. In der App geht das auch
+     über „Firewall freigeben …“ (z. B. nach einem Portwechsel).
 #>
+param([int]$DownloadPort = 8090)
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
 
@@ -41,4 +45,21 @@ if ($net8.Count -gt 0) {
     } else {
         Write-Host ".NET-8-Laufzeit installiert."
     }
+}
+
+# 4. Firewall für den Download-Server der Recordings-Seite (nur lokales Subnetz)
+try {
+    $group = "Media Recorder"
+    Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    New-NetFirewallRule -DisplayName "Media Recorder Download-Server (TCP $DownloadPort)" -Group $group -Direction Inbound `
+        -Action Allow -Protocol TCP -LocalPort $DownloadPort -RemoteAddress LocalSubnet -Profile Any | Out-Null
+    $pkg = Get-AppxPackage -Name "MediaRecorder.App" | Sort-Object Version -Descending | Select-Object -First 1
+    if ($pkg) {
+        $exe = Join-Path $pkg.InstallLocation "MediaRecorder.exe"
+        New-NetFirewallRule -DisplayName "Media Recorder Download-Server (App, TCP $DownloadPort)" -Group $group -Direction Inbound `
+            -Action Allow -Program $exe -Protocol TCP -LocalPort $DownloadPort -RemoteAddress LocalSubnet -Profile Any | Out-Null
+    }
+    Write-Host "Firewall: Port $DownloadPort für den Download-Server freigegeben (nur lokales Subnetz)."
+} catch {
+    Write-Host "Firewall-Regel konnte nicht angelegt werden: $($_.Exception.Message). In der App unter Recordings > „Firewall freigeben …“ nachholen." -ForegroundColor Yellow
 }
