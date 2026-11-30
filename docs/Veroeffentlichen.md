@@ -38,6 +38,12 @@ Windows installiert nur signierte MSIX-Pakete, deren Zertifikat der Rechner vert
 3. Alternativ von Hand: `.cer` doppelklicken > Zertifikat installieren > Lokaler Computer >
    „Vertrauenswürdige Personen“, danach die `.msix` doppelklicken.
 
+**.NET-8-Laufzeit für die Effekte:** Die App selbst bringt .NET mit. Die eigenen Effekte (Kompressor, LUT,
+Blenden und Toneffekte im Schnitt) werden aber von Media Foundation über `WinRT.Host.dll` geladen, und das sucht
+eine *installierte* .NET-8-Laufzeit (x64). Fehlt sie, startet die App trotzdem, die Effekte wirken nur nicht.
+`Install-MediaRecorder.ps1` prüft das und bietet die Installation per winget an. Ob genau das die Ursache ist,
+steht nach dem ersten fehlgeschlagenen Einbinden im Protokoll unter „Effekt-Diagnose“.
+
 Der Entwicklermodus ist auf dem Zielrechner **nicht** nötig. Updates: neues Paket genauso installieren,
 Einstellungen bleiben erhalten.
 
