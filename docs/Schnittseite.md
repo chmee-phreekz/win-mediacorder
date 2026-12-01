@@ -26,6 +26,21 @@ Alle Tastenkürzel ruhen, solange in ein Textfeld getippt wird oder ein Dialog (
 
 Marker gehören nicht zum Rückgängig-Verlauf (Strg+Z stellt keine gelöschten Marker wieder her). Beim Ausschneiden eines Bereichs (X) entfallen Marker darin, spätere rücken mit nach vorn. Marker werden nicht exportiert und noch nicht mit einem Projekt gespeichert.
 
+## Bild-Schnellzugriff (ab Brando 2.06)
+
+Über der Medienliste liegen drei Bildkacheln mit Vorschaubild. Sie lassen sich wie Medien aus der Liste auf V1 oder V2
+ziehen; Doppelklick hängt das Bild ans Ende von V1. Die Kacheln stehen im selben Raster wie die Knöpfe
+„Auf V1/V2/A1“ und sind genauso hoch (32 px), also nie größer als diese.
+
+- Quelle: Ordner unter **Einstellungen > Schnitt > Bild-Schnellzugriff** (`edit-settings.json`, `QuickImagesFolder`).
+- Es zählen die ersten drei Bilder (PNG, JPG, BMP, GIF, TIFF) der obersten Ordnerebene, sortiert wie im Explorer
+  (`Bild2` vor `Bild10`), ohne versteckte Dateien (`Core/Editing/QuickImages`).
+- Gelesen wird beim Start, beim Ordnerwechsel und per **Aktualisieren** in den Einstellungen. Das Vorschaubild kommt
+  direkt aus der Datei, damit geänderte Bilder nach dem Aktualisieren sichtbar sind.
+- Kein Ordner oder keine Bilder: Bereich ausgeblendet. Weniger als drei Bilder: die übrigen Kacheln bleiben leer und gedimmt.
+- Die Bilder landen nicht in der Medienliste. Sie werden erst beim Ziehen im Projekt registriert; Clips, die schon auf
+  der Timeline liegen, behalten ihr Bild auch nach dem Aktualisieren.
+
 ## Effekte
 
 Links neben der Timeline liegen sechs Symbole in zwei Spalten: links Video (blauer Rand), rechts Audio (grüner Rand). Ein Symbol wird per Drag-and-drop auf einen Clip gezogen. Bei Blenden zählt, wo man ablegt: vordere Clip-Hälfte = Anfang, hintere = Ende (die Zielhälfte wird beim Ziehen hell markiert). Effekte erscheinen im Clip als Kürzel und als Keile (Blenden), sie wirken in Vorschau und Export und sind rückgängig machbar.

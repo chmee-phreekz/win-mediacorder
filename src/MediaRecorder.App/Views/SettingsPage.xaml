@@ -386,6 +386,46 @@
                 </ContentControl>
             </Border>
 
+            <!-- ============ Schnitt: Bild-Schnellzugriff ============ -->
+            <TextBlock Text="Schnitt" Style="{StaticResource SetSection}" />
+            <Border Style="{StaticResource SetCard}">
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Bild-Schnellzugriff (Ordner)" IsReadOnly="True" PlaceholderText="Kein Ordner gewählt"
+                                 Text="{x:Bind QuickImages.Folder, Mode=OneWay}" />
+                        <Button Grid.Column="1" VerticalAlignment="Bottom" Content="Wählen…" Click="PickQuickImagesFolder_Click" />
+                        <Button Grid.Column="2" VerticalAlignment="Bottom"
+                                IsEnabled="{x:Bind QuickImages.HasFolder, Mode=OneWay}"
+                                Command="{x:Bind QuickImages.RefreshCommand}"
+                                ToolTipService.ToolTip="Ordner neu einlesen, z. B. nach geänderten oder neuen Bildern">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                <TextBlock Text="Aktualisieren" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="3" VerticalAlignment="Bottom" Content="Entfernen"
+                                IsEnabled="{x:Bind QuickImages.HasFolder, Mode=OneWay}"
+                                Command="{x:Bind QuickImages.ClearFolderCommand}"
+                                ToolTipService.ToolTip="Keinen Ordner verwenden (Bereich auf der Schnittseite ausblenden)" />
+                        <Button Grid.Column="4" VerticalAlignment="Bottom" ToolTipService.ToolTip="Ordner öffnen"
+                                IsEnabled="{x:Bind QuickImages.HasFolder, Mode=OneWay}"
+                                Command="{x:Bind QuickImages.OpenFolderCommand}">
+                            <FontIcon Glyph="&#xE838;" FontSize="16" />
+                        </Button>
+                    </Grid>
+                    <TextBlock Style="{StaticResource SetHint}" Text="{x:Bind QuickImages.StatusText, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource SetHint}"
+                               Text="Die ersten drei Bilder des Ordners (sortiert wie im Explorer, ohne Unterordner) liegen als Kacheln über der Medienliste im Schnitt und lassen sich in die Timeline ziehen. Nach Änderungen im Ordner „Aktualisieren“ wählen." />
+                </StackPanel>
+            </Border>
+
             <!-- ============ Webserver ============ -->
             <TextBlock Text="Webserver (Download im Intranet)" Style="{StaticResource SetSection}" />
             <Border Style="{StaticResource SetCard}">

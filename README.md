@@ -1,13 +1,13 @@
 # MediaRecorder für Windows
 
-**Aktuelle Version: Brando 2.05**
+**Aktuelle Version: Brando 2.06**
 
 WinUI-3-Anwendung (C#, Dark Mode) zum Aufnehmen und einfachen Schneiden von Video.
 
 - **Aufnahme:** wählbarer Video-Input (USB, Webcam, Grabber) und Audio-Input (Soundkarte, USB), Codec und Bitrate einstellbar. Basis: Windows `MediaCapture` (Media Foundation).
 - **Recordings:** Liste der fertigen Schnitte (Ordner `Recordings` im Aufnahmeordner oder eigener Ordner) mit Name, Datum, Zeit, Länge und Bitrate. Eingebauter Download-Server fürs Intranet, je Datei ein QR-Code mit dem Download-Link fürs Smartphone. Siehe `docs/Recordings.md`.
 - **Einstellungen (Zahnrad):** App-Info (Version, Erstellungsdatum, Ersteller), Video- und Audio-Input mit RT-Plugins (LUT, Input-Gain, Kompressor, Lift), Aufnahmeformat, Speicherorte für Rohdateien und fertige Recordings, Webserver. Siehe `docs/Einstellungen.md`.
-- **Schnitt:** Timeline mit V1, V2 und Audiospur A1, Effekte per Drag-and-drop (Blenden, LUT, Tonoptimierung), mit Vorschau, Teilen/Ausschneiden, Import in korrektem Seitenverhältnis, Export mit Codec-Einstellungen. Basis: WinRT `MediaComposition`.
+- **Schnitt:** Timeline mit V1, V2 und Audiospur A1, Effekte per Drag-and-drop (Blenden, LUT, Tonoptimierung), Bild-Schnellzugriff (drei Bilder aus einem Ordner), mit Vorschau, Teilen/Ausschneiden, Import in korrektem Seitenverhältnis, Export mit Codec-Einstellungen. Basis: WinRT `MediaComposition`.
 
 ## Aufbau
 

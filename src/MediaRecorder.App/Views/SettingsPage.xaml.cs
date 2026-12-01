@@ -16,16 +16,19 @@ public sealed partial class SettingsPage : Page
 {
     public RecordViewModel Record { get; }
     public RecordingsViewModel Sharing { get; }
+    /// <summary>Bild-Schnellzugriff der Schnittseite (Ordner, Aktualisieren).</summary>
+    public QuickImagesViewModel QuickImages { get; }
 
     public string VersionText => $"{AppVersion.Name} v{AppVersion.SubVersion}".Trim();
     public string VersionLongText => $"{AppVersion.Letter} „{AppVersion.Name}“ {AppVersion.SubVersion}";
     public string BuildDateText => AppVersion.BuildDate;
     public string AuthorText => AppVersion.Author;
 
-    public SettingsPage(RecordViewModel record, RecordingsViewModel sharing)
+    public SettingsPage(RecordViewModel record, RecordingsViewModel sharing, QuickImagesViewModel quickImages)
     {
         Record = record;
         Sharing = sharing;
+        QuickImages = quickImages;
         InitializeComponent();
     }
 
@@ -70,6 +73,16 @@ public sealed partial class SettingsPage : Page
             if (folder is not null) Record.SetRecordingsFolder(folder);
         }
         catch (Exception ex) { ErrorReporter.Report(ex, "Recordings-Ordner wählen"); }
+    }
+
+    private async void PickQuickImagesFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var folder = await FilePickers.PickFolderAsync(Microsoft.Windows.Storage.Pickers.PickerLocationId.PicturesLibrary);
+            if (folder is not null) await QuickImages.SetFolderAsync(folder);
+        }
+        catch (Exception ex) { ErrorReporter.Report(ex, "Bildordner wählen"); }
     }
 
     // ---------- Webserver ----------

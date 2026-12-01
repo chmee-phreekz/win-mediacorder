@@ -23,6 +23,13 @@ public sealed partial class EditPage : Page
 {
     public EditViewModel ViewModel { get; }
 
+    /// <summary>Bild-Schnellzugriff; dieselbe Instanz bedient der Einstellungs-Tab (Ordner, Aktualisieren).</summary>
+    public QuickImagesViewModel QuickImages { get; } = new();
+    // Feste Kacheln (die Sammlung hat immer QuickImages.SlotCount Einträge).
+    public QuickImageItem Slot0 => QuickImages.Slots[0];
+    public QuickImageItem Slot1 => QuickImages.Slots[1];
+    public QuickImageItem Slot2 => QuickImages.Slots[2];
+
     public EditPage()
     {
         ViewModel = new EditViewModel(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
@@ -181,6 +188,32 @@ public sealed partial class EditPage : Page
             return;
         ViewModel.RemoveAssetCommand.Execute(item);
     }
+
+    // ---------- Bild-Schnellzugriff ----------
+
+    private QuickImageItem? SlotOf(object sender) =>
+        (sender as FrameworkElement)?.Tag is string tag && int.TryParse(tag, out var i) && i >= 0 && i < QuickImages.Slots.Count
+            ? QuickImages.Slots[i] : null;
+
+    private void QuickImage_DragStarting(UIElement sender, DragStartingEventArgs args)
+    {
+        if (SlotOf(sender)?.Asset is not { } asset)
+        {
+            args.Cancel = true;
+            return;
+        }
+        // Wie ein Eintrag aus dem Medienpool: die Timeline legt das Medium mit dieser Id ab.
+        ViewModel.RegisterQuickImage(asset);
+        args.Data.SetText(TimelineControl.DragPrefix + asset.Id);
+        args.Data.RequestedOperation = DataPackageOperation.Copy;
+    }
+
+    private void QuickImage_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (SlotOf(sender)?.Asset is { } asset) ViewModel.AddQuickImage(asset);
+    }
+
+    public double TileOpacity(bool filled) => filled ? 1.0 : 0.45;
 
     // ---------- Effekte ----------
 
