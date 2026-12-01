@@ -15,13 +15,13 @@ public sealed partial class MainWindow : Window
     private readonly RecordPage _recordPage = new();
     private readonly EditPage _editPage = new();
     private readonly RecordingsPage _recordingsPage = new();
-    // Einstellungen nutzen dieselben ViewModels wie Aufnahme- und Recordings-Seite.
+    // Einstellungen nutzen dieselben ViewModels wie Aufnahme-, Schnitt- und Recordings-Seite.
     private readonly SettingsPage _settingsPage;
     private bool _shutdownDone;
 
     public MainWindow()
     {
-        _settingsPage = new SettingsPage(_recordPage.ViewModel, _recordingsPage.ViewModel);
+        _settingsPage = new SettingsPage(_recordPage.ViewModel, _recordingsPage.ViewModel, _editPage.QuickImages);
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);

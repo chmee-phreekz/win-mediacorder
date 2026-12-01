@@ -37,6 +37,15 @@
             <Setter Property="MaxLines" Value="2" />
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
+        <!-- Bild-Schnellzugriff über dem Medienpool: so hoch wie ein Standardknopf (32 px), Breite aus dem Raster -->
+        <Style x:Key="QuickImageTile" TargetType="Border">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+        </Style>
         <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Padding" Value="10,6" />
             <Setter Property="MinWidth" Value="40" />
@@ -120,6 +129,7 @@
                 <Grid RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
@@ -141,7 +151,47 @@
                         </Button>
                     </Grid>
 
-                    <ListView x:Name="AssetList" Grid.Row="1"
+                    <!-- Bild-Schnellzugriff: die ersten drei Bilder des Ordners aus den Einstellungen. Gleiches Raster und
+                         gleiche Höhe wie die Knöpfe „Auf V1/V2/A1“ unten, also nie größer als diese. Ohne Bilder ausgeblendet. -->
+                    <Grid Grid.Row="1" ColumnSpacing="8" Visibility="{x:Bind QuickImages.HasImages, Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource QuickImageTile}" Tag="0"
+                                CanDrag="{x:Bind Slot0.IsFilled, Mode=OneWay}"
+                                Opacity="{x:Bind TileOpacity(Slot0.IsFilled), Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind Slot0.ToolTip, Mode=OneWay}"
+                                DragStarting="QuickImage_DragStarting" DoubleTapped="QuickImage_DoubleTapped">
+                            <Grid>
+                                <FontIcon Glyph="&#xEB9F;" FontSize="14" Opacity="0.4" />
+                                <Image Source="{x:Bind Slot0.Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+                            </Grid>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource QuickImageTile}" Tag="1"
+                                CanDrag="{x:Bind Slot1.IsFilled, Mode=OneWay}"
+                                Opacity="{x:Bind TileOpacity(Slot1.IsFilled), Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind Slot1.ToolTip, Mode=OneWay}"
+                                DragStarting="QuickImage_DragStarting" DoubleTapped="QuickImage_DoubleTapped">
+                            <Grid>
+                                <FontIcon Glyph="&#xEB9F;" FontSize="14" Opacity="0.4" />
+                                <Image Source="{x:Bind Slot1.Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+                            </Grid>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource QuickImageTile}" Tag="2"
+                                CanDrag="{x:Bind Slot2.IsFilled, Mode=OneWay}"
+                                Opacity="{x:Bind TileOpacity(Slot2.IsFilled), Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind Slot2.ToolTip, Mode=OneWay}"
+                                DragStarting="QuickImage_DragStarting" DoubleTapped="QuickImage_DoubleTapped">
+                            <Grid>
+                                <FontIcon Glyph="&#xEB9F;" FontSize="14" Opacity="0.4" />
+                                <Image Source="{x:Bind Slot2.Thumbnail, Mode=OneWay}" Stretch="UniformToFill" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <ListView x:Name="AssetList" Grid.Row="2"
                               ItemsSource="{x:Bind ViewModel.Assets}"
                               SelectionMode="Single"
                               CanDragItems="True"
@@ -179,12 +229,12 @@
                         </ListView.ItemTemplate>
                     </ListView>
 
-                    <TextBlock Grid.Row="1" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="12"
+                    <TextBlock Grid.Row="2" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="12"
                                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                Visibility="{x:Bind IsEmpty(ViewModel.Assets.Count), Mode=OneWay}"
                                Text="Dateien hierher ziehen oder „Importieren“ wählen. Video, Audio und Bilder werden unterstützt." />
 
-                    <Grid Grid.Row="2" ColumnSpacing="8">
+                    <Grid Grid.Row="3" ColumnSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />

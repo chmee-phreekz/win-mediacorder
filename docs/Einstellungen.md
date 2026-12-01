@@ -2,8 +2,8 @@
 
 Seit Brando 2.01. Eintrag „Einstellungen“ mit Zahnrad unten in der Navigationsleiste (`Views/SettingsPage.xaml`).
 Die Seite hat kein eigenes ViewModel: sie bindet an dieselben Instanzen wie die Aufnahmeseite (`RecordViewModel`)
-und die Recordings-Seite (`RecordingsViewModel`). Jede Änderung wirkt sofort und wird wie bisher gespeichert
-(`record-settings.json`, `sharing-settings.json` in `%LOCALAPPDATA%\MediaRecorder`).
+und die Recordings-Seite (`RecordingsViewModel`), für den Bild-Schnellzugriff an `QuickImagesViewModel` der Schnittseite. Jede Änderung wirkt sofort und wird wie bisher gespeichert
+(`record-settings.json`, `sharing-settings.json`, `edit-settings.json` in `%LOCALAPPDATA%\MediaRecorder`).
 
 ## Aufbau
 
@@ -16,7 +16,9 @@ und die Recordings-Seite (`RecordingsViewModel`). Jede Änderung wirkt sofort un
 5. **Speicherorte:** Rohdateien (Aufnahmeordner, Dateiname, freier Platz) und fertige Recordings
    (eigener Ordner oder „Standard“ = Unterordner `Recordings` im Aufnahmeordner).
    Dateiname-Platzhalter: `{date}`, `{time}`, `{device}`, `{project}` (Projektname von der Aufnahmeseite).
-6. **Webserver:** Ein/Aus, Adresse, Port, Link, Firewall freigeben.
+6. **Schnitt:** Ordner für den Bild-Schnellzugriff (Wählen, Aktualisieren, Entfernen, Ordner öffnen) und welche Bilder
+   gerade belegt sind. Gespeichert in `edit-settings.json`. Siehe `docs/Schnittseite.md`.
+7. **Webserver:** Ein/Aus, Adresse, Port, Link, Firewall freigeben.
 
 ## Während der Aufnahme
 

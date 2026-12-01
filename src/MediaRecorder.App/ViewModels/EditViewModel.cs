@@ -343,6 +343,19 @@ public sealed partial class EditViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Bild aus dem Schnellzugriff für die Timeline bereitstellen: es wird nur im Modell registriert, nicht in den
+    /// Medienpool gelegt. Danach gilt es beim Ablegen wie ein normales Medium (Drag-Nutzlast „asset:{id}“).
+    /// </summary>
+    public void RegisterQuickImage(MediaAsset asset) => Timeline.RegisterAsset(asset);
+
+    /// <summary>Doppelklick auf eine Schnellzugriff-Kachel: Bild ans Ende von V1.</summary>
+    public void AddQuickImage(MediaAsset asset)
+    {
+        RegisterQuickImage(asset);
+        AddAsset(asset.Id, Timeline.MainTrack, null);
+    }
+
     private void AddSelectedAsset(int track, TimeSpan? at)
     {
         if (SelectedAsset is { } item) AddAsset(item.Asset.Id, track, at);
