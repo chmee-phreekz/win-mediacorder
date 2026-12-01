@@ -1,6 +1,6 @@
 # Einstellungs-Tab (Zahnrad)
 
-Seit Brando 2.01. Eintrag „Einstellungen“ mit Zahnrad unten in der Navigationsleiste (`Views/SettingsPage.xaml`).
+Seit Brando 2.01, seit 2.07 als normaler Eintrag „Einstellungen“ mit Zahnrad in der linken Navigationsliste unter Aufnahme, Schnitt und Recordings (`Views/SettingsPage.xaml`).
 Die Seite hat kein eigenes ViewModel: sie bindet an dieselben Instanzen wie die Aufnahmeseite (`RecordViewModel`)
 und die Recordings-Seite (`RecordingsViewModel`), für den Bild-Schnellzugriff an `QuickImagesViewModel` der Schnittseite. Jede Änderung wirkt sofort und wird wie bisher gespeichert
 (`record-settings.json`, `sharing-settings.json`, `edit-settings.json` in `%LOCALAPPDATA%\MediaRecorder`).
