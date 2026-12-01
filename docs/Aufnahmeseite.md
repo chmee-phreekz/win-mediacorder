@@ -114,3 +114,19 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
   Audioeffekt wie der Kompressor. Er wird nur eingebunden, wenn etwas das Signal verändert (Kompressor an oder ein Gain ≠ 0 dB).
 - Wird ein Gain erst während der Aufnahme verstellt und der Effekt war noch nicht eingebunden, wirkt er ab der nächsten
   Aufnahme (Hinweis in der Karte). „Gains auf 0 dB“ setzt beide zurück.
+
+### Ab Brando 2.05: Projektname
+
+- Feld **Projektname** oben rechts, über „Eingänge“. Der Name wird als Speichername verwendet:
+  `Projektname_2026-12-01_09-41-05.mp4`. Datum und Uhrzeit bleiben drin, damit nie eine Aufnahme überschrieben wird
+  (gibt es die Datei trotzdem schon, hängt die App `_2`, `_3` … an).
+- Leer = bisheriges Verhalten: Name nach dem Muster aus den Einstellungen (Standard `Aufnahme_{date}_{time}`).
+- Enthält das Muster `{project}`, gilt das Muster (z. B. `{date}_{project}_{device}`); sonst ersetzt der Projektname
+  das Muster durch `{project}_{date}_{time}`.
+- Gültige Zeichen: `< > : " / \ | ? *` und Steuerzeichen nimmt das Feld gar nicht an (auch nicht beim Einfügen), darunter
+  steht, welche Zeichen abgewiesen wurden. Punkte und Leerzeichen am Ende fallen weg, reservierte Windows-Namen
+  (CON, PRN, AUX, NUL, COM1–9, LPT1–9) bekommen ein `_` davor, höchstens 80 Zeichen. Darunter zeigt die Seite den
+  Dateinamen der nächsten Aufnahme.
+- Der Projektname wird gespeichert (`RecordingOptions.ProjectName`) und ist während der Aufnahme gesperrt.
+- Regeln in `Core/Recording/FileNameRules.cs` (fest für Windows, nicht `Path.GetInvalidFileNameChars()`),
+  Tests in `FileNameRulesTests`.

@@ -50,6 +50,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         {
             OutputFolder = _options.OutputFolder;
             FileNamePattern = _options.FileNamePattern;
+            ProjectName = _options.ProjectName ?? "";
             LoadEncoding(_options.Encoding);
             LoadCompressor(_options.Compressor);
             LutEnabled = _options.Lut?.Enabled ?? false;
@@ -437,6 +438,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     partial void OnSelectedVideoDeviceChanged(CaptureDeviceInfo? value)
     {
         ShowSavedFormatTest();
+        UpdateFileNamePreview();
         if (_suppressReinit) return;
         _holdAutoOpen = false; // vom Benutzer gewählt
         _ = OpenDevicesAsync();
@@ -500,6 +502,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     partial void OnContainerChanged(ContainerFormat value)
     {
         OnPropertyChanged(nameof(ContainerItem));
+        UpdateFileNamePreview();
         if (_loading) return;
         UpdateCodecLists();
         _ = ValidateCodecAsync();
@@ -547,6 +550,48 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] public partial string OutputFolder { get; set; }
     [ObservableProperty] public partial string FileNamePattern { get; set; }
     [ObservableProperty] public partial string FreeSpaceText { get; set; } = "";
+
+    /// <summary>Projektname von der Aufnahmeseite, wird Teil des Dateinamens. Leer = nur das Dateinamen-Muster.</summary>
+    [ObservableProperty] public partial string ProjectName { get; set; } = "";
+
+    /// <summary>Von der Eingabe abgewiesene Zeichen (setzt die Aufnahmeseite beim Tippen/Einfügen).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProjectNameMessage))]
+    public partial string? ProjectNameRejected { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProjectNameMessage))]
+    public partial string? ProjectNameHint { get; set; }
+
+    /// <summary>Sichtbarer Hinweis unter dem Projektnamen (null = alles gültig).</summary>
+    public string? ProjectNameMessage => ProjectNameRejected ?? ProjectNameHint;
+
+    /// <summary>So heißt die nächste Aufnahme (Beispiel mit aktueller Uhrzeit).</summary>
+    [ObservableProperty] public partial string FileNamePreview { get; set; } = "";
+
+    partial void OnProjectNameChanged(string value)
+    {
+        ProjectNameHint = FileNameRules.DescribeProjectNameChange(value);
+        UpdateFileNamePreview();
+        if (_loading) return;
+        _options.ProjectName = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        RecordingSettingsStore.Save(_options);
+    }
+
+    partial void OnFileNamePatternChanged(string value) => UpdateFileNamePreview();
+
+    private void UpdateFileNamePreview()
+    {
+        try
+        {
+            var probe = new RecordingOptions { FileNamePattern = FileNamePattern ?? "", ProjectName = ProjectName };
+            FileNamePreview = "Datei: " + probe.BuildFileName(SelectedVideoDevice?.Name) + BuildEncodingSettings().FileExtension;
+        }
+        catch
+        {
+            FileNamePreview = "";
+        }
+    }
 
     partial void OnOutputFolderChanged(string value)
     {
@@ -1319,6 +1364,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         _options.Compressor = BuildCompressorSettings();
         _options.OutputFolder = OutputFolder;
         _options.FileNamePattern = FileNamePattern;
+        _options.ProjectName = string.IsNullOrWhiteSpace(ProjectName) ? null : ProjectName.Trim();
         RecordingSettingsStore.Save(_options);
     }
 

@@ -356,7 +356,7 @@
                             <TextBox Header="Dateiname" Text="{x:Bind Record.FileNamePattern, Mode=TwoWay}"
                                      PlaceholderText="Aufnahme_{date}_{time}" />
                             <TextBlock Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,6" Style="{StaticResource SetHint}"
-                                       Text="Platzhalter: {date}, {time}, {device}" />
+                                       Text="Platzhalter: {date}, {time}, {device}, {project}" />
                         </Grid>
                         <TextBlock Text="{x:Bind Record.FreeSpaceText, Mode=OneWay}" Style="{StaticResource SetHint}" />
 
