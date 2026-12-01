@@ -1,5 +1,7 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
+using MediaRecorder.Core.Recording;
 using MediaRecorder.App.Services;
 using MediaRecorder.App.ViewModels;
 using Microsoft.UI.Xaml;
@@ -14,6 +16,7 @@ public sealed partial class RecordPage : Page
     private readonly Microsoft.UI.Xaml.Media.Imaging.SoftwareBitmapSource _lutSource = new();
     private int _lutFramePending;
     private bool _initialized;
+    private bool _fixingProjectName;
 
     public RecordPage()
     {
@@ -159,4 +162,31 @@ public sealed partial class RecordPage : Page
 
     /// <summary>Vom MainWindow beim Schließen aufrufen, damit eine laufende Aufnahme sauber finalisiert wird.</summary>
     public System.Threading.Tasks.ValueTask ShutdownAsync() => ViewModel.DisposeAsync();
+
+    /// <summary>
+    /// Ungültige Dateinamenzeichen (&lt; &gt; : " / \ | ? * und Steuerzeichen) gar nicht erst annehmen, auch beim Einfügen.
+    /// Der Cursor bleibt an der richtigen Stelle, darunter steht, welche Zeichen abgewiesen wurden.
+    /// </summary>
+    private void ProjectName_TextChanging(TextBox sender, TextBoxTextChangingEventArgs args)
+    {
+        if (_fixingProjectName) return;
+        var text = sender.Text ?? "";
+        var invalid = FileNameRules.FindInvalidChars(text);
+        if (invalid.Count == 0)
+        {
+            ViewModel.ProjectNameRejected = null;
+            return;
+        }
+
+        int caret = Math.Min(sender.SelectionStart, text.Length);
+        int removedBeforeCaret = text.Take(caret).Count(FileNameRules.IsInvalidChar);
+        _fixingProjectName = true;
+        try
+        {
+            sender.Text = FileNameRules.RemoveInvalidChars(text);
+            sender.SelectionStart = Math.Max(0, caret - removedBeforeCaret);
+        }
+        finally { _fixingProjectName = false; }
+        ViewModel.ProjectNameRejected = $"Nicht erlaubt im Dateinamen: {FileNameRules.FormatChars(invalid)}";
+    }
 }

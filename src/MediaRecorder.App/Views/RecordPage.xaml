@@ -13,6 +13,7 @@
     <Page.Resources>
         <conv:NotNullToBoolConverter x:Key="RecordNotNullToBool" />
         <conv:NullToVisibleConverter x:Key="RecordNullToVisible" />
+        <conv:NotNullToVisibleConverter x:Key="RecordNotNullToVisible" />
         <Style x:Key="SectionHeader" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
@@ -105,6 +106,26 @@
         <!-- Schnellzugriff: nur, was man beim Aufnehmen braucht. Alles Weitere im Einstellungs-Tab (Zahnrad). -->
         <ScrollViewer Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
+
+                <!-- Projektname: wird Teil des Dateinamens. Ungültige Zeichen nimmt das Feld gar nicht erst an. -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel Spacing="6">
+                        <TextBox x:Name="ProjectNameBox" Header="Projektname"
+                                 PlaceholderText="z. B. Konzert Stadthalle"
+                                 MaxLength="80"
+                                 Text="{x:Bind ViewModel.ProjectName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
+                                 TextChanging="ProjectName_TextChanging"
+                                 ToolTipService.ToolTip="Wird als Dateiname verwendet: Projektname_Datum_Uhrzeit. Leer = Name aus den Einstellungen." />
+                        <TextBlock Text="{x:Bind ViewModel.ProjectNameMessage, Mode=OneWay}" TextWrapping="Wrap"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                   Visibility="{x:Bind ViewModel.ProjectNameMessage, Mode=OneWay, Converter={StaticResource RecordNotNullToVisible}}" />
+                        <TextBlock Text="{x:Bind ViewModel.FileNamePreview, Mode=OneWay}" TextWrapping="Wrap"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+                </Border>
 
                 <Border Style="{StaticResource Card}">
                     <StackPanel Spacing="12">

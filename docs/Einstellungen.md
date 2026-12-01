@@ -15,11 +15,12 @@ und die Recordings-Seite (`RecordingsViewModel`). Jede Änderung wirkt sofort un
 4. **Aufnahmeformat:** Container, Video-/Audiocodec, Bitraten.
 5. **Speicherorte:** Rohdateien (Aufnahmeordner, Dateiname, freier Platz) und fertige Recordings
    (eigener Ordner oder „Standard“ = Unterordner `Recordings` im Aufnahmeordner).
+   Dateiname-Platzhalter: `{date}`, `{time}`, `{device}`, `{project}` (Projektname von der Aufnahmeseite).
 6. **Webserver:** Ein/Aus, Adresse, Port, Link, Firewall freigeben.
 
 ## Während der Aufnahme
 
-Gesperrt: Geräte, Format, Kompatibilitätsmodus, Codec, Speicherorte. Bedienbar: LUT, Input-Gain, Kompressor, Lift, Webserver.
+Gesperrt: Projektname, Geräte, Format, Kompatibilitätsmodus, Codec, Speicherorte. Bedienbar: LUT, Input-Gain, Kompressor, Lift, Webserver.
 
 ## Was auf den anderen Seiten bleibt
 

@@ -64,22 +64,56 @@ public sealed class RecordingOptions
     /// </summary>
     public string? RecordingsFolder { get; set; }
 
-    /// <summary>Platzhalter: {date} {time} {device}.</summary>
+    /// <summary>Platzhalter: {date} {time} {device} {project}.</summary>
     public string FileNamePattern { get; set; } = "Aufnahme_{date}_{time}";
+
+    /// <summary>
+    /// Projektname von der Aufnahmeseite. Ist er gesetzt, heißt die Datei „Projektname_Datum_Uhrzeit“
+    /// (oder wie im Muster, wenn es {project} enthält). Leer = nur das Muster.
+    /// </summary>
+    public string? ProjectName { get; set; }
 
     /// <summary>Unter diesem freien Speicher (MB) wird die Aufnahme sauber beendet, bevor die Datei beschädigt wird.</summary>
     public long MinimumFreeSpaceMb { get; set; } = 1024;
 
-    public string BuildFilePath(string extension, string? deviceName = null, DateTime? now = null)
+    /// <summary>Muster, das tatsächlich gilt: mit Projektname ohne {project} im Muster „{project}_{date}_{time}“.</summary>
+    public string EffectivePattern()
+    {
+        var pattern = string.IsNullOrWhiteSpace(FileNamePattern) ? "Aufnahme_{date}_{time}" : FileNamePattern;
+        var project = FileNameRules.SanitizeProjectName(ProjectName);
+        if (project.Length > 0 && !pattern.Contains("{project}", StringComparison.OrdinalIgnoreCase))
+            return "{project}_{date}_{time}";
+        return pattern;
+    }
+
+    /// <summary>Dateiname ohne Ordner und ohne Endung, bereits für Windows bereinigt.</summary>
+    public string BuildFileName(string? deviceName = null, DateTime? now = null)
     {
         var t = now ?? DateTime.Now;
-        var name = FileNamePattern
+        var project = FileNameRules.SanitizeProjectName(ProjectName);
+        var pattern = EffectivePattern();
+        bool emptyProjectSlot = project.Length == 0 && pattern.Contains("{project}", StringComparison.OrdinalIgnoreCase);
+        var name = pattern
             .Replace("{date}", t.ToString("yyyy-MM-dd"))
             .Replace("{time}", t.ToString("HH-mm-ss"))
-            .Replace("{device}", deviceName ?? "Gerät");
+            .Replace("{device}", deviceName ?? "Gerät")
+            .Replace("{project}", emptyProjectSlot ? "\u0001" : project, StringComparison.OrdinalIgnoreCase);
 
-        foreach (var c in Path.GetInvalidFileNameChars())
-            name = name.Replace(c, '_');
+        if (emptyProjectSlot)
+        {
+            // Leerer Projektname im Muster: den Platzhalter samt angrenzendem Trenner entfernen,
+            // damit kein „_2026-12-01“ oder „Aufnahme__…“ entsteht.
+            name = name.Replace("_\u0001", "").Replace("\u0001_", "").Replace("-\u0001", "").Replace("\u0001-", "")
+                       .Replace(" \u0001", "").Replace("\u0001 ", "").Replace("\u0001", "");
+        }
+
+        name = FileNameRules.Sanitize(name);
+        return name.Length > 0 ? name : "Aufnahme_" + t.ToString("yyyy-MM-dd_HH-mm-ss");
+    }
+
+    public string BuildFilePath(string extension, string? deviceName = null, DateTime? now = null)
+    {
+        var name = BuildFileName(deviceName, now);
 
         var ext = extension.StartsWith('.') ? extension : "." + extension;
         var path = Path.Combine(OutputFolder, name + ext);
