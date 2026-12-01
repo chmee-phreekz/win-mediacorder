@@ -101,3 +101,10 @@ Hier gibt es kein Windows. Der C#-Code kompiliert ohne Warnungen (geprüft mit P
 ## Bewusst noch nicht enthalten
 
 Projekt speichern/laden, Lautstärkeregelung pro Clip (nur Stumm), Thumbnails in der Timeline, freie Position/Größe für V2 (Bild-im-Bild).
+
+## Export-Dateiname (ab Brando 2.10)
+
+Der Export schlägt im Recordings-Ordner `Projektname_rdy_Datum_Uhrzeit` vor, z. B. `Konzert Stadthalle_rdy_2026-12-01_11-56-00.mp4`
+(„rdy“ = fertig geschnittene Version). Der Projektname kommt aus dem Feld auf der Aufnahmeseite und wird genauso bereinigt
+wie dort. Ohne Projektname bleibt es bei `Schnitt_Datum_Uhrzeit`. Gibt es die Datei schon, hängt die App `_2`, `_3` … an.
+Logik: `RecordingOptions.BuildExportFileName`, Tests in `ExportFileNameTests`.

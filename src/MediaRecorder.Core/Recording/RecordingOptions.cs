@@ -111,6 +111,31 @@ public sealed class RecordingOptions
         return name.Length > 0 ? name : "Aufnahme_" + t.ToString("yyyy-MM-dd_HH-mm-ss");
     }
 
+    /// <summary>Kürzel für fertig geschnittene Versionen: „Projektname_rdy_Datum_Uhrzeit“.</summary>
+    public const string ReadyTag = "rdy";
+
+    /// <summary>
+    /// Vorschlag für den Export-Dateinamen (ohne Ordner und Endung). Mit Projektname „Projektname_rdy_Datum_Uhrzeit“,
+    /// ohne Projektname wie bisher „Schnitt_Datum_Uhrzeit“.
+    /// </summary>
+    public string BuildExportFileName(DateTime? now = null)
+    {
+        var t = now ?? DateTime.Now;
+        var stamp = t.ToString("yyyy-MM-dd_HH-mm-ss");
+        var project = FileNameRules.SanitizeProjectName(ProjectName);
+        return project.Length > 0 ? $"{project}_{ReadyTag}_{stamp}" : $"Schnitt_{stamp}";
+    }
+
+    /// <summary>Freier Pfad im Ordner: hängt _2, _3 … an, wenn es die Datei schon gibt.</summary>
+    public static string UniquePath(string folder, string name, string extension)
+    {
+        var ext = extension.StartsWith('.') ? extension : "." + extension;
+        var path = Path.Combine(folder, name + ext);
+        for (int i = 2; File.Exists(path); i++)
+            path = Path.Combine(folder, $"{name}_{i}{ext}");
+        return path;
+    }
+
     public string BuildFilePath(string extension, string? deviceName = null, DateTime? now = null)
     {
         var name = BuildFileName(deviceName, now);
