@@ -23,6 +23,7 @@ public sealed partial class RecordPage : Page
         ViewModel = new RecordViewModel(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         InitializeComponent();
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        UpdateRecordButtonColors();
         ViewModel.AudioLevelsChanged += (_, l) => Meter.SetLevels(l.LeftPeakDb, l.RightPeakDb, l.LeftRmsDb, l.RightRmsDb);
         ViewModel.LutPreviewFrame += OnLutPreviewFrame;
         LutPreviewImage.Source = _lutSource;
@@ -109,8 +110,39 @@ public sealed partial class RecordPage : Page
     {
         if (e.PropertyName == nameof(RecordViewModel.IsAudioMeterVisible) && !ViewModel.IsAudioMeterVisible)
             Meter.Reset();
+        if (e.PropertyName == nameof(RecordViewModel.IsRecording))
+            UpdateRecordButtonColors();
         if (e.PropertyName != nameof(RecordViewModel.PreviewPlayer) || !_isVisible) return;
         AttachPreview();
+    }
+
+    /// <summary>
+    /// Aufnahme-Knopf: gestoppt dunkelrot, in Aufnahme (auch pausiert) knallrot, ohne Blinken.
+    /// Die Brushes in RecordButton.Resources werden vom Button-Template direkt verwendet, eine Farbänderung
+    /// wirkt deshalb sofort, ohne das Template neu zu laden.
+    /// </summary>
+    private void UpdateRecordButtonColors()
+    {
+        try
+        {
+            bool live = ViewModel.IsRecording;
+            SetRecordBrush("AccentButtonBackground", live ? 0xFF1A1A : 0x8B1A1E);
+            SetRecordBrush("AccentButtonBorderBrush", live ? 0xFF1A1A : 0x8B1A1E);
+            SetRecordBrush("AccentButtonBackgroundPointerOver", live ? 0xFF4545 : 0xA3242A);
+            SetRecordBrush("AccentButtonBorderBrushPointerOver", live ? 0xFF4545 : 0xA3242A);
+            SetRecordBrush("AccentButtonBackgroundPressed", live ? 0xD91414 : 0x6E1418);
+            SetRecordBrush("AccentButtonBorderBrushPressed", live ? 0xD91414 : 0x6E1418);
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Report(ex, "Farbe Aufnahme-Knopf");
+        }
+    }
+
+    private void SetRecordBrush(string key, int rgb)
+    {
+        if (RecordButton.Resources.TryGetValue(key, out var value) && value is Microsoft.UI.Xaml.Media.SolidColorBrush brush)
+            brush.Color = Windows.UI.Color.FromArgb(0xFF, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
     }
 
     /// <summary>Zahnrad / „Ändern…“: zum Einstellungs-Tab wechseln (das Hauptfenster schaltet um).</summary>

@@ -1,7 +1,7 @@
 # Aufnahmeseite (Version 1)
 
 ## Aufbau
-- `Views/RecordPage.xaml` – Vorschau links (immer seitenrichtig, größtmöglich), VU-Meter, rechts ein Schnellzugriff (Video-/Audiogerät, LUT ein/aus, Input-Gain, Kompressor ein/aus, Lift, Kurzfassung von Format und Ziel), Transportleiste unten (roter Aufnahme-Knopf, seit Brando 2.08).
+- `Views/RecordPage.xaml` – Vorschau links (immer seitenrichtig, größtmöglich), VU-Meter, rechts ein Schnellzugriff (Video-/Audiogerät, LUT ein/aus, Input-Gain, Kompressor ein/aus, Lift, Kurzfassung von Format und Ziel), Transportleiste unten (Aufnahme-Knopf gestoppt dunkelrot, während der Aufnahme knallrot, ohne Blinken; seit Brando 2.09).
 - Alle übrigen Aufnahme-Einstellungen (Format, Kompatibilitätsmodus, LUT-Datei, Kompressor-Regler, Codec, Speicherorte) stehen seit Brando 2.01 im Einstellungs-Tab, siehe `docs/Einstellungen.md`.
 - `ViewModels/RecordViewModel.cs` – Gerätewahl, Formate, Codec/Bitrate, Ziel, Zeit- und Dateigrößenanzeige.
 - `Services/Recording/MediaCaptureRecordingBackend.cs` – Windows MediaCapture (Media Foundation), Hardware-Encoder wo vorhanden.

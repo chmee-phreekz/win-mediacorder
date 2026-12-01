@@ -253,19 +253,21 @@
                 <Button x:Name="RecordButton" MinWidth="140" Height="40"
                         Style="{StaticResource AccentButtonStyle}"
                         Command="{x:Bind ViewModel.ToggleRecordCommand}">
-                    <!-- Aufnahme-Knopf rot statt Akzentfarbe (Lightweight Styling der AccentButton-Ressourcen). -->
+                    <!-- Aufnahme-Knopf rot statt Akzentfarbe (Lightweight Styling der AccentButton-Ressourcen):
+                         gestoppt dunkelrot, in Aufnahme knallrot, kein Blinken. Die Farben setzt UpdateRecordButtonColors()
+                         in RecordPage.xaml.cs je nach ViewModel.IsRecording; hier stehen die Werte für "gestoppt". -->
                     <Button.Resources>
-                        <SolidColorBrush x:Key="AccentButtonBackground" Color="#D13438" />
-                        <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#E04A4E" />
-                        <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#A4262C" />
-                        <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="#5A2A2C" />
+                        <SolidColorBrush x:Key="AccentButtonBackground" Color="#8B1A1E" />
+                        <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#A3242A" />
+                        <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#6E1418" />
+                        <SolidColorBrush x:Key="AccentButtonBackgroundDisabled" Color="#4A2224" />
                         <SolidColorBrush x:Key="AccentButtonForeground" Color="White" />
                         <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="White" />
                         <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#F3F3F3" />
                         <SolidColorBrush x:Key="AccentButtonForegroundDisabled" Color="#A0A0A0" />
-                        <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#D13438" />
-                        <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#E04A4E" />
-                        <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#A4262C" />
+                        <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="#8B1A1E" />
+                        <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="#A3242A" />
+                        <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="#6E1418" />
                     </Button.Resources>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE7C8;" FontSize="14" />
