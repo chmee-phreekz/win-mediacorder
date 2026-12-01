@@ -152,3 +152,36 @@ public class FileNameRulesTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class ExportFileNameTests
+{
+    private static readonly DateTime T = new(2026, 12, 1, 11, 56, 0);
+
+    [Fact]
+    public void WithProject_HasReadyTag() =>
+        Assert.Equal("Konzert Stadthalle_rdy_2026-12-01_11-56-00",
+            new RecordingOptions { ProjectName = "Konzert Stadthalle" }.BuildExportFileName(T));
+
+    [Fact]
+    public void WithoutProject_KeepsSchnitt() =>
+        Assert.Equal("Schnitt_2026-12-01_11-56-00", new RecordingOptions().BuildExportFileName(T));
+
+    [Fact]
+    public void Project_IsSanitized() =>
+        Assert.Equal("_CON_rdy_2026-12-01_11-56-00", new RecordingOptions { ProjectName = "CON." }.BuildExportFileName(T));
+
+    [Fact]
+    public void UniquePath_AddsCounter()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mr-ex-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var first = RecordingOptions.UniquePath(dir, "A_rdy", ".mp4");
+            Assert.Equal(Path.Combine(dir, "A_rdy.mp4"), first);
+            File.WriteAllText(first, "");
+            Assert.Equal(Path.Combine(dir, "A_rdy_2.mp4"), RecordingOptions.UniquePath(dir, "A_rdy", "mp4"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

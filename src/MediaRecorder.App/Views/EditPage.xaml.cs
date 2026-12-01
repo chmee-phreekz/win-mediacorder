@@ -401,7 +401,15 @@ public sealed partial class EditPage : Page
             ErrorReporter.Log(ex, "Recordings-Ordner anlegen");
             folder = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
         }
-        var suggested = Path.Combine(folder, $"Schnitt_{DateTime.Now:yyyy-MM-dd_HHmm}{settings.FileExtension}");
+        // Projektname von der Aufnahmeseite: „Projektname_rdy_Datum_Uhrzeit“ (fertig geschnittene Version).
+        string baseName;
+        try { baseName = Services.Recording.RecordingSettingsStore.Load().BuildExportFileName(); }
+        catch (Exception ex)
+        {
+            ErrorReporter.Log(ex, "Projektname für Export lesen");
+            baseName = new global::MediaRecorder.Core.Recording.RecordingOptions().BuildExportFileName();
+        }
+        var suggested = global::MediaRecorder.Core.Recording.RecordingOptions.UniquePath(folder, baseName, settings.FileExtension);
 
         var dialog = new ExportDialog(settings, ViewModel.Format.AspectRatio, ViewModel.Timeline.Duration, suggested)
         {

@@ -117,7 +117,7 @@ public sealed partial class RecordPage : Page
     }
 
     /// <summary>
-    /// Aufnahme-Knopf: gestoppt dunkelrot, in Aufnahme (auch pausiert) knallrot, ohne Blinken.
+    /// Aufnahme-Knopf: gestoppt matt-dunkelblau, in Aufnahme (auch pausiert) sattrot, ohne Blinken.
     /// Die Brushes in RecordButton.Resources werden vom Button-Template direkt verwendet, eine Farbänderung
     /// wirkt deshalb sofort, ohne das Template neu zu laden.
     /// </summary>
@@ -126,12 +126,12 @@ public sealed partial class RecordPage : Page
         try
         {
             bool live = ViewModel.IsRecording;
-            SetRecordBrush("AccentButtonBackground", live ? 0xFF1A1A : 0x8B1A1E);
-            SetRecordBrush("AccentButtonBorderBrush", live ? 0xFF1A1A : 0x8B1A1E);
-            SetRecordBrush("AccentButtonBackgroundPointerOver", live ? 0xFF4545 : 0xA3242A);
-            SetRecordBrush("AccentButtonBorderBrushPointerOver", live ? 0xFF4545 : 0xA3242A);
-            SetRecordBrush("AccentButtonBackgroundPressed", live ? 0xD91414 : 0x6E1418);
-            SetRecordBrush("AccentButtonBorderBrushPressed", live ? 0xD91414 : 0x6E1418);
+            SetRecordBrush("AccentButtonBackground", live ? 0xD7101C : 0x1F3550);
+            SetRecordBrush("AccentButtonBorderBrush", live ? 0xD7101C : 0x1F3550);
+            SetRecordBrush("AccentButtonBackgroundPointerOver", live ? 0xE8323D : 0x294463);
+            SetRecordBrush("AccentButtonBorderBrushPointerOver", live ? 0xE8323D : 0x294463);
+            SetRecordBrush("AccentButtonBackgroundPressed", live ? 0xB00C16 : 0x182A40);
+            SetRecordBrush("AccentButtonBorderBrushPressed", live ? 0xB00C16 : 0x182A40);
         }
         catch (Exception ex)
         {
