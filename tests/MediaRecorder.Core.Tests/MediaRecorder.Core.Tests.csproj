@@ -13,6 +13,10 @@
     <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Kleine MP4-Clips mit falschem Pixel-Seitenverhältnis für PixelAspectFixerTests. -->
+    <None Include="TestData\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\MediaRecorder.Core\MediaRecorder.Core.csproj" />
   </ItemGroup>

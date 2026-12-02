@@ -426,7 +426,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             {
                 var cur = ctrl.GetMediaStreamProperties(kind) as VideoEncodingProperties;
                 var count = ctrl.GetAvailableMediaStreamProperties(kind).Count;
-                sb.Append($"\n  {kind}: aktuell {(cur is null ? "-" : $"{cur.Width}x{cur.Height} {cur.Subtype} {cur.FrameRate.Numerator}/{cur.FrameRate.Denominator}")}, {count} Formate");
+                sb.Append($"\n  {kind}: aktuell {(cur is null ? "-" : $"{cur.Width}x{cur.Height} {cur.Subtype} {cur.FrameRate.Numerator}/{cur.FrameRate.Denominator} Pixel {Par(cur)}")}, {count} Formate");
             }
             foreach (var src in _capture.FrameSources.Values)
                 sb.Append($"\n  Quelle {src.Info.Id}: {src.Info.SourceKind}/{src.Info.MediaStreamType}, " +
@@ -597,6 +597,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             try
             {
                 ErrorReporter.Step($"Kamera: Aufnahme vorbereiten ({profile.Video?.Subtype} {profile.Video?.Width}x{profile.Video?.Height}, " +
+                                   $"Pixel {Par(profile.Video)} (Quelle {Par(_currentProps)}), " +
                                    $"Ton {(profile.Audio is null ? "nein" : profile.Audio.Subtype)})");
                 _recording = await _capture.PrepareLowLagRecordToStorageFileAsync(profile, file);
                 ErrorReporter.Step("Kamera: Aufnahme starten");
@@ -634,12 +635,32 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             v.FrameRate.Numerator = _currentProps.FrameRate.Numerator;
             v.FrameRate.Denominator = _currentProps.FrameRate.Denominator;
         }
-        if (v.PixelAspectRatio.Numerator == 0)
+        // Immer quadratische Pixel, auch wenn die Quelle etwas anderes meldet (siehe EnsureSquarePixelsAsync).
+        v.PixelAspectRatio.Numerator = 1;
+        v.PixelAspectRatio.Denominator = 1;
+    }
+
+    /// <summary>
+    /// Manche Grabber melden Windows ein falsches Pixel-Seitenverhältnis (z. B. 16:9 statt 1:1). Media Foundation schreibt das
+    /// trotz 1:1 im Profil in die Datei, Premiere zeigt sie dann gestaucht. Deshalb wird die fertige Datei nachträglich auf
+    /// quadratische Pixel gesetzt (nur Metadaten, kein Neukodieren). Wirft nie.
+    /// </summary>
+    private static async Task EnsureSquarePixelsAsync(string path)
+    {
+        try
         {
-            v.PixelAspectRatio.Numerator = 1;
-            v.PixelAspectRatio.Denominator = 1;
+            ErrorReporter.Step("Aufnahme: Pixel-Seitenverhältnis prüfen");
+            var result = await Task.Run(() => PixelAspectFixer.Fix(path));
+            ErrorReporter.Log(null, $"{Path.GetFileName(path)}: {result.Details}");
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Log(ex, "Pixel-Seitenverhältnis korrigieren");
         }
     }
+
+    private static string Par(VideoEncodingProperties? p) =>
+        p is null ? "-" : $"{p.PixelAspectRatio.Numerator}:{p.PixelAspectRatio.Denominator}";
 
     private void EnsureFreeSpace(string dir)
     {
@@ -733,6 +754,8 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         catch { }
         _recording = null;
         _currentFile = null;
+
+        if (path is not null) await EnsureSquarePixelsAsync(path);
 
         if (!finalizeOnly)
             SetState(_capture is not null ? RecordingState.Previewing : RecordingState.Idle);
