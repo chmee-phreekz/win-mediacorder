@@ -10,7 +10,7 @@ und die Recordings-Seite (`RecordingsViewModel`), für den Bild-Schnellzugriff a
 1. **App-Info:** Name, Version (`Version.props`), Erstellungsdatum des Builds, Ersteller.
    - Ersteller = `MrAuthor` in `Version.props`.
    - Erstellungsdatum = `MrBuildDate`, beim Build in `Directory.Build.props` gesetzt (Ortszeit des Build-Rechners).
-2. **Video-Input:** Gerät, Format, Kompatibilitätsmodus. Daneben **RT-Plugin: LUT** (.cube wählen, ein/aus, entfernen).
+2. **Video-Input:** Gerät, Format, Kompatibilitätsmodus. Daneben **RT-Plugin: LUT** (.cube wählen, ein/aus, entfernen, Audioverzögerung 0–10 Frames, nur bei aktiver LUT; siehe `docs/Aufnahmeseite.md`).
 3. **Audio-Input:** Gerät, Input-Gain, Lift. Daneben **RT-Plugin: Kompressor** (ein/aus, Threshold, Ratio, Reduktion).
 4. **Aufnahmeformat:** Container, Video-/Audiocodec, Bitraten.
 5. **Speicherorte:** Rohdateien (Aufnahmeordner, Dateiname, freier Platz) und fertige Recordings
@@ -22,7 +22,7 @@ und die Recordings-Seite (`RecordingsViewModel`), für den Bild-Schnellzugriff a
 
 ## Während der Aufnahme
 
-Gesperrt: Projektname, Geräte, Format, Kompatibilitätsmodus, Codec, Speicherorte. Bedienbar: LUT, Input-Gain, Kompressor, Lift, Webserver.
+Gesperrt: Projektname, Geräte, Format, Kompatibilitätsmodus, Codec, Speicherorte. Bedienbar: LUT (ohne Audioverzögerung), Input-Gain, Kompressor, Lift, Webserver.
 
 ## Was auf den anderen Seiten bleibt
 

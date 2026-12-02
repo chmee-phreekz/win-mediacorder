@@ -150,4 +150,12 @@ public sealed record LutSettings
     public bool Enabled { get; init; }
     /// <summary>Vollständiger Pfad zur .cube-Datei.</summary>
     public string? Path { get; init; }
+
+    /// <summary>
+    /// Ton um so viele Videoframes verzögern (0 bis <see cref="Audio.AudioDelayLine.MaxFrames"/>), weil das Bild mit
+    /// aktiver LUT später ankommt. Wirkt nur, solange die LUT eingeschaltet ist und auf die Aufnahme wirkt.
+    /// </summary>
+    public int AudioDelayFrames { get; init; }
+
+    public LutSettings Clamped() => this with { AudioDelayFrames = Math.Clamp(AudioDelayFrames, 0, Audio.AudioDelayLine.MaxFrames) };
 }

@@ -66,6 +66,19 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
   auf den Vorschau-Stream; dann LUT nur noch an einer Stelle anwenden.
 - Ist der Effekt nicht eingebunden, zeigt die Karte eine Warnung (mit Registrieren-Knopf); die LUT wirkt dann nur in der Vorschau.
 
+### Audioverzögerung bei aktiver LUT (ab Brando 2.12)
+- Mit aktiver LUT kommt das Bild in der Aufnahme später an als der Ton. Ausgleich: Regler „Audioverzögerung“ in der
+  LUT-Karte des Einstellungs-Tabs, 0 bis 10 Frames, Standard 0. Gespeichert in `RecordingOptions.Lut.AudioDelayFrames`.
+- Wirkt nur, wenn die LUT eingeschaltet, geladen und im Aufnahmepfad eingebunden ist. LUT aus = keine Verzögerung.
+- Umrechnung über die Bildrate des aktuellen Aufnahmeformats (z. B. 3 Frames bei 25 fps = 120 ms; unbekannte Bildrate: 30 fps).
+  Die Anzeige neben dem Regler zeigt Frames und Millisekunden.
+- Umsetzung im Audioeffekt `CompressorEffect` (Ringpuffer `Core/Audio/AudioDelayLine`, nach dem Kompressor). Der Effekt wird
+  dafür auch eingebunden, wenn Input-Gain, Kompressor und Lift aus sind. Am Anfang jeder Aufnahme steht entsprechend kurz Stille.
+- Statisch: Während der Aufnahme ist der Regler gesperrt, und die Verzögerung bleibt bis zum Stopp fest, auch wenn die LUT
+  währenddessen umgeschaltet wird (kein Sprung im Ton). Änderungen gelten ab der nächsten Aufnahme.
+- Lässt sich der Audioeffekt nicht einbinden, wird mit unverzögertem Ton aufgenommen (nie ohne Ton) und die LUT-Karte zeigt
+  einen Hinweis. Die Verzögerung steht beim Start jeder Aufnahme im Protokoll („Tonverzögerung … ms“).
+
 ## Robustheit bei Geräte- und Effektfehlern (ab Agora 1.60)
 
 - Kompressor und LUT werden erst eingebunden, wenn sie eingeschaltet sind. Lässt sich ein Effekt nicht aktivieren,
