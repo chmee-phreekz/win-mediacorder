@@ -1,6 +1,6 @@
 # MediaRecorder für Windows
 
-**Aktuelle Version: Brando 2.10**
+**Aktuelle Version: Brando 2.11**
 
 WinUI-3-Anwendung (C#, Dark Mode) zum Aufnehmen und einfachen Schneiden von Video.
 

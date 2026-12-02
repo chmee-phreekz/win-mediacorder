@@ -130,3 +130,18 @@ Windows-Einstellungen > Datenschutz > Kamera und Mikrofon: Zugriff für Desktop-
 - Der Projektname wird gespeichert (`RecordingOptions.ProjectName`) und ist während der Aufnahme gesperrt.
 - Regeln in `Core/Recording/FileNameRules.cs` (fest für Windows, nicht `Path.GetInvalidFileNameChars()`),
   Tests in `FileNameRulesTests`.
+
+### Ab Brando 2.11: Immer quadratische Pixel
+
+Manche Grabber melden Windows ein falsches Pixel-Seitenverhältnis (z. B. 16:9 statt 1:1). Media Foundation übernimmt das in
+die Aufnahme, obwohl das Profil 1:1 verlangt; Premiere zeigt die Datei dann gestaucht (Eigenschaften: Pixel-Seitenverhältnis 1,7778).
+
+- Nach jeder Aufnahme (auch nach einem Abbruch durch Geräteausfall) setzt `PixelAspectFixer` (Core/Recording) die Datei auf 1:1:
+  `pasp`-Box, `sample_aspect_ratio` im H.264-/HEVC-SPS (in `avcC`/`hvcC` und vor jedem Keyframe im Datenstrom) und die
+  Anzeigegröße im `tkhd`. Es werden nur Metadaten an Ort und Stelle überschrieben, das Bild wird nicht neu kodiert, die
+  Dateigröße bleibt gleich. Dateien mit 1:1 bleiben unverändert; WMV wird nicht angefasst.
+- Das Protokoll zeigt pro Aufnahme, was gefunden wurde (z. B. `pasp 16:9; SPS (avcC) 16:9 → auf 1:1 korrigiert`), und unter
+  „Gerätedetails“ bzw. „Aufnahme vorbereiten“ das Pixel-Seitenverhältnis, das die Quelle meldet.
+- Ältere Aufnahmen lassen sich ohne Neukodieren z. B. so reparieren:
+  `ffmpeg -i alt.mp4 -c copy -bsf:v h264_metadata=sample_aspect_ratio=1/1 -aspect 16:9 neu.mp4`
+  (bei HEVC `hevc_metadata` statt `h264_metadata`).
