@@ -13,6 +13,7 @@ namespace MediaRecorder.Effects;
 /// Kompressor als Audioeffekt im MediaCapture-Aufnahmepfad (wirkt auf die aufgenommene Datei).
 /// Die Parameter kommen über das PropertySet, das die App bei AddAudioEffectAsync übergibt, und können
 /// während der Aufnahme geändert werden (Schlüssel siehe <see cref="Keys"/>).
+/// Enthält außerdem die feste Tonverzögerung (Ausgleich für das spätere Bild bei aktiver LUT), die auch ohne Kompressor wirkt.
 /// </summary>
 public sealed class CompressorEffect : IBasicAudioEffect
 {
@@ -20,6 +21,9 @@ public sealed class CompressorEffect : IBasicAudioEffect
     private IPropertySet? _props;
     private int _appliedVersion = -1;
     private int _channels = 2;
+    private int _sampleRate = 48000;
+    private double _delayMs;
+    private readonly AudioDelayLine _delay = new();
 
     public IReadOnlyList<AudioEncodingProperties> SupportedEncodingProperties
     {
@@ -44,8 +48,10 @@ public sealed class CompressorEffect : IBasicAudioEffect
     public void SetEncodingProperties(AudioEncodingProperties encodingProperties)
     {
         _channels = (int)Math.Max(1, encodingProperties.ChannelCount);
-        _compressor.SetSampleRate((int)Math.Max(8000, encodingProperties.SampleRate));
+        _sampleRate = (int)Math.Max(8000, encodingProperties.SampleRate);
+        _compressor.SetSampleRate(_sampleRate);
         _compressor.Reset();
+        ConfigureDelay();
     }
 
     public void SetProperties(IPropertySet configuration)
@@ -60,9 +66,10 @@ public sealed class CompressorEffect : IBasicAudioEffect
         try
         {
             ApplySettingsIfChanged();
-            if (!_compressor.Settings.IsActive) return;
-            Process(context.InputFrame);
-            if (_props is not null) _props[Keys.GainReductionDb] = _compressor.GainReductionDb;
+            bool compress = _compressor.Settings.IsActive;
+            if (!compress && _delay.DelaySamples == 0) return;
+            Process(context.InputFrame, compress);
+            if (compress && _props is not null) _props[Keys.GainReductionDb] = _compressor.GainReductionDb;
         }
         catch
         {
@@ -70,14 +77,16 @@ public sealed class CompressorEffect : IBasicAudioEffect
         }
     }
 
-    private unsafe void Process(AudioFrame frame)
+    private unsafe void Process(AudioFrame frame, bool compress)
     {
         using var buffer = frame.LockBuffer(AudioBufferAccessMode.ReadWrite);
         using var reference = buffer.CreateReference();
         var access = WinRT.CastExtensions.As<IMemoryBufferByteAccess>(reference);
         access.GetBuffer(out byte* data, out uint capacity);
         int count = (int)(Math.Min(buffer.Length, capacity) / sizeof(float));
-        _compressor.Process(new Span<float>(data, count), _channels);
+        var samples = new Span<float>(data, count);
+        if (compress) _compressor.Process(samples, _channels);
+        _delay.Process(samples);
     }
 
     private void ApplySettingsIfChanged()
@@ -96,14 +105,19 @@ public sealed class CompressorEffect : IBasicAudioEffect
             InputGainDb = Get(p, Keys.InputGainDb, 0),
             ApplyGainsWhenBypassed = p.TryGetValue(Keys.ApplyGainsWhenBypassed, out var g) && g is bool gb && gb,
         };
+        _delayMs = Math.Clamp(Get(p, Keys.AudioDelayMs, 0), 0, 1000);
+        ConfigureDelay();
     }
+
+    /// <summary>Puffer nur bei geänderter Verzögerung, Samplerate oder Kanalzahl neu anlegen.</summary>
+    private void ConfigureDelay() => _delay.Configure(AudioDelayLine.MsToSamples(_delayMs, _sampleRate), _channels);
 
     private static double Get(IPropertySet p, string key, double fallback) =>
         p.TryGetValue(key, out var v) && v is double d ? d : fallback;
 
-    public void Close(MediaEffectClosedReason reason) => _compressor.Reset();
+    public void Close(MediaEffectClosedReason reason) { _compressor.Reset(); _delay.Reset(); }
 
-    public void DiscardQueuedFrames() => _compressor.Reset();
+    public void DiscardQueuedFrames() { _compressor.Reset(); _delay.Reset(); }
 }
 
 /// <summary>Schlüssel im PropertySet. Gleichlautend in MediaRecorder.App (MediaCaptureRecordingBackend).</summary>
@@ -115,6 +129,8 @@ internal static class Keys
     public const string GainDb = "GainDb";
     public const string InputGainDb = "InputGainDb";
     public const string ApplyGainsWhenBypassed = "ApplyGainsWhenBypassed";
+    /// <summary>Tonverzögerung in Millisekunden (double), 0 = aus.</summary>
+    public const string AudioDelayMs = "AudioDelayMs";
     public const string Version = "Version";
     public const string GainReductionDb = "GainReductionDb";
 }

@@ -55,6 +55,7 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
             LoadCompressor(_options.Compressor);
             LutEnabled = _options.Lut?.Enabled ?? false;
             LutPath = _options.Lut?.Path;
+            LutAudioDelayFrames = (_options.Lut ?? new LutSettings()).Clamped().AudioDelayFrames;
             CompatibilityMode = _options.CameraCompatibilityMode;
         }
         finally { _loading = false; }
@@ -324,6 +325,9 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         LutWarning = !lutNotActive ? null : registered
             ? $"Die LUT wirkt nur in der Vorschau, die Aufnahme bleibt unverändert. ({_backend.LutEffectError})"
             : "Die Effekte müssen einmalig in Windows registriert werden (Adminrechte), damit die LUT auch auf die Aufnahme wirkt. Bis dahin wirkt sie nur in der Vorschau.";
+        if (LutWarning is null && hasAudio && _backend.IsAudioDelayMissing && _backend.CompressorError is not null)
+            LutWarning = $"Die Tonverzögerung konnte nicht eingebunden werden, der Ton wird unverzögert aufgenommen. ({_backend.CompressorError})";
+        UpdateLutAudioDelayText();
 
         if (!notActive)
         {
@@ -363,6 +367,43 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] public partial bool IsLutPreviewActive { get; set; }
 
     public bool HasLut => !string.IsNullOrEmpty(LutPath);
+
+    /// <summary>Tonverzögerung in Videoframes (0–10), nur wirksam bei eingeschalteter LUT. Double wegen Slider.Value.</summary>
+    [ObservableProperty] public partial double LutAudioDelayFrames { get; set; }
+    [ObservableProperty] public partial string LutAudioDelayText { get; set; } = "0 Frames";
+    public int MaxLutAudioDelayFrames => AudioDelayLine.MaxFrames;
+
+    partial void OnLutAudioDelayFramesChanged(double value)
+    {
+        UpdateLutAudioDelayText();
+        if (_loading) return;
+        try
+        {
+            _backend.SetLutAudioDelay(CurrentLutAudioDelayFrames);
+            _options.Lut = new LutSettings { Enabled = LutEnabled, Path = LutPath, AudioDelayFrames = CurrentLutAudioDelayFrames };
+            RecordingSettingsStore.Save(_options);
+        }
+        catch (Exception ex)
+        {
+            ErrorReporter.Log(ex, "Tonverzögerung einstellen");
+        }
+    }
+
+    /// <summary>Für x:Bind: Regler nur mit eingeschalteter LUT und nicht während der Aufnahme.</summary>
+    public bool CanEditLutAudioDelay(bool lutEnabled, bool hasLut, bool canEditSettings) => lutEnabled && hasLut && canEditSettings;
+
+    private int CurrentLutAudioDelayFrames =>
+        double.IsNaN(LutAudioDelayFrames) ? 0 : Math.Clamp((int)Math.Round(LutAudioDelayFrames), 0, AudioDelayLine.MaxFrames);
+
+    /// <summary>„3 Frames · 100 ms“; die Millisekunden folgen der Bildrate des gewählten Formats.</summary>
+    private void UpdateLutAudioDelayText()
+    {
+        int frames = CurrentLutAudioDelayFrames;
+        string text = frames == 1 ? "1 Frame" : $"{frames} Frames";
+        double fps = SelectedVideoFormat?.FrameRate ?? 0;
+        if (frames > 0 && fps > 0) text += $" · {AudioDelayLine.FramesToMs(frames, fps):0} ms";
+        LutAudioDelayText = text;
+    }
 
     /// <summary>LUT-Vorschaubild (Hintergrund-Thread); der Empfänger gibt das Bitmap frei.</summary>
     public event EventHandler<Windows.Graphics.Imaging.SoftwareBitmap>? LutPreviewFrame
@@ -405,11 +446,11 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
 
     private async Task ApplyLutAsync()
     {
-        var settings = new LutSettings { Enabled = LutEnabled && HasLut, Path = LutPath };
+        var settings = new LutSettings { Enabled = LutEnabled && HasLut, Path = LutPath, AudioDelayFrames = CurrentLutAudioDelayFrames };
         try
         {
             await _backend.SetLutAsync(settings);
-            _options.Lut = new LutSettings { Enabled = LutEnabled, Path = LutPath };
+            _options.Lut = new LutSettings { Enabled = LutEnabled, Path = LutPath, AudioDelayFrames = CurrentLutAudioDelayFrames };
             RecordingSettingsStore.Save(_options);
         }
         catch (Exception ex)
@@ -444,7 +485,11 @@ public sealed partial class RecordViewModel : ObservableObject, IAsyncDisposable
         _ = OpenDevicesAsync();
     }
     partial void OnSelectedAudioDeviceChanged(CaptureDeviceInfo? value) { if (!_suppressReinit) _ = OpenDevicesAsync(); }
-    partial void OnSelectedVideoFormatChanged(VideoCaptureFormat? value) { if (!_suppressReinit && value is not null) _ = ApplyFormatByUserAsync(value); }
+    partial void OnSelectedVideoFormatChanged(VideoCaptureFormat? value)
+    {
+        UpdateLutAudioDelayText(); // ms hängen von der Bildrate ab
+        if (!_suppressReinit && value is not null) _ = ApplyFormatByUserAsync(value);
+    }
 
     /// <summary>Formatwechsel durch den Benutzer: nie gleichzeitig mit einem Geräte-Öffnen.</summary>
     private async Task ApplyFormatByUserAsync(VideoCaptureFormat format)

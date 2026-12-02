@@ -63,6 +63,18 @@ public interface IRecordingBackend : IAsyncDisposable
     /// </summary>
     Task SetLutAsync(LutSettings settings);
 
+    /// <summary>
+    /// Tonverzögerung in Videoframes (0–10) bei aktiver LUT. Wirkt sofort in der Vorschau-Phase; während einer
+    /// Aufnahme bleibt die Verzögerung fest und gilt ab der nächsten Aufnahme.
+    /// </summary>
+    void SetLutAudioDelay(int frames);
+
+    /// <summary>Tonverzögerung in ms, die im Aufnahmepfad wirkt (0 = keine).</summary>
+    double AudioDelayMs { get; }
+
+    /// <summary>Tonverzögerung gewünscht, aber der Audioeffekt konnte nicht eingebunden werden.</summary>
+    bool IsAudioDelayMissing { get; }
+
     /// <summary>True, wenn der LUT-Effekt im Aufnahmepfad eingebunden ist.</summary>
     bool IsLutEffectActive { get; }
     string? LutEffectError { get; }

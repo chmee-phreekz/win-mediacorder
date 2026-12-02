@@ -155,6 +155,18 @@
                         </StackPanel>
                         <TextBlock Style="{StaticResource SetHint}"
                                    Text="Wirkt in Echtzeit auf Vorschau und Aufnahme." />
+
+                        <!-- Audioverzögerung: gleicht das mit LUT später ankommende Bild aus (Brando 2.12). -->
+                        <Grid>
+                            <TextBlock Text="Audioverzögerung" />
+                            <TextBlock HorizontalAlignment="Right" FontFamily="Consolas" Text="{x:Bind Record.LutAudioDelayText, Mode=OneWay}" />
+                        </Grid>
+                        <Slider Minimum="0" Maximum="{x:Bind Record.MaxLutAudioDelayFrames}"
+                                StepFrequency="1" SmallChange="1" LargeChange="1" TickFrequency="1" TickPlacement="Outside"
+                                IsEnabled="{x:Bind Record.CanEditLutAudioDelay(Record.LutEnabled, Record.HasLut, Record.CanEditSettings), Mode=OneWay}"
+                                Value="{x:Bind Record.LutAudioDelayFrames, Mode=TwoWay}" />
+                        <TextBlock Style="{StaticResource SetHint}" TextWrapping="Wrap"
+                                   Text="Mit aktiver LUT kommt das Bild später an. Der Ton wird um so viele Frames verzögert, nur solange die LUT eingeschaltet ist. Während der Aufnahme fest." />
                         <InfoBar Severity="Warning" IsClosable="False"
                                  IsOpen="{x:Bind Record.LutWarning, Mode=OneWay, Converter={StaticResource SetNotNullToBool}}"
                                  Message="{x:Bind Record.LutWarning, Mode=OneWay}">

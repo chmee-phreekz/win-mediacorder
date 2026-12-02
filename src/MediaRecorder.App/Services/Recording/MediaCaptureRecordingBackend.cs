@@ -76,7 +76,45 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         _compressorSettings = settings.Clamped();
         WriteCompressorProps();
         // Erst eingeschaltet wird der Effekt eingebunden (nicht schon beim Öffnen des Geräts).
-        if (_compressorSettings.IsActive && !IsCompressorActive && !_compressorAttempted && _capture is not null && _hasAudio)
+        if (NeedAudioEffect && !IsCompressorActive && !_compressorAttempted && _capture is not null && _hasAudio)
+            _ = EnsureCompressorAsync();
+    }
+
+    /// <summary>
+    /// Der Audioeffekt wird gebraucht, wenn Input-Gain/Kompressor/Lift wirken sollen oder der Ton wegen der LUT
+    /// verzögert werden muss.
+    /// </summary>
+    private bool NeedAudioEffect => _compressorSettings.IsActive || WantedAudioDelayMs > 0;
+
+    /// <summary>
+    /// Tonverzögerung, die die Einstellungen gerade verlangen: nur wenn die LUT eingeschaltet ist, geladen wurde und
+    /// im Aufnahmepfad eingebunden ist (sonst kommt das Bild auch nicht später).
+    /// </summary>
+    private double WantedAudioDelayMs
+    {
+        get
+        {
+            if (!(IsLutEffectActive && WantLutEffect && _previewTable is not null)) return 0;
+            var fr = _currentProps?.FrameRate;
+            double fps = fr is { Numerator: > 0, Denominator: > 0 } ? (double)fr.Numerator / fr.Denominator : 30;
+            return AudioDelayLine.FramesToMs(_lutSettings.AudioDelayFrames, fps);
+        }
+    }
+
+    /// <summary>Zuletzt an den Effekt übergebene Verzögerung. Während einer Aufnahme bleibt sie fest (kein Sprung im Ton).</summary>
+    private double _audioDelayMsWritten;
+
+    /// <summary>Tonverzögerung, die im Aufnahmepfad wirkt (0, wenn der Audioeffekt nicht eingebunden ist).</summary>
+    public double AudioDelayMs => IsCompressorActive ? _audioDelayMsWritten : 0;
+
+    /// <summary>Tonverzögerung gewünscht, aber der Audioeffekt ist nicht eingebunden.</summary>
+    public bool IsAudioDelayMissing => WantedAudioDelayMs > 0 && _hasAudio && !IsCompressorActive;
+
+    public void SetLutAudioDelay(int frames)
+    {
+        _lutSettings = (_lutSettings with { AudioDelayFrames = frames }).Clamped();
+        WriteCompressorProps();
+        if (NeedAudioEffect && !IsCompressorActive && !_compressorAttempted && _capture is not null && _hasAudio)
             _ = EnsureCompressorAsync();
     }
 
@@ -87,7 +125,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             await _gate.WaitAsync();
             try
             {
-                if (_capture is null || !_hasAudio || IsCompressorActive || _compressorAttempted || !_compressorSettings.IsActive) return;
+                if (_capture is null || !_hasAudio || IsCompressorActive || _compressorAttempted || !NeedAudioEffect) return;
                 if (_state != RecordingState.Previewing || CompatibilityMode) return; // nie während der Aufnahme umbauen
                 await AttachCompressorAsync();
             }
@@ -112,6 +150,9 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         p["GainDb"] = s.GainDb;
         p["InputGainDb"] = s.InputGainDb;
         p["ApplyGainsWhenBypassed"] = s.ApplyGainsWhenBypassed;
+        if (_state is not (RecordingState.Recording or RecordingState.Paused))
+            _audioDelayMsWritten = WantedAudioDelayMs;
+        p["AudioDelayMs"] = _audioDelayMsWritten;
         p["Version"] = System.Threading.Interlocked.Increment(ref _compressorVersion);
     }
 
@@ -147,7 +188,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
         await _gate.WaitAsync();
         try
         {
-            _lutSettings = settings;
+            _lutSettings = settings.Clamped();
             _previewTable = table;
             WriteLutProps();
             if (WantLutEffect && !IsLutEffectActive && !_lutAttempted && _capture is not null && _state == RecordingState.Previewing && !CompatibilityMode)
@@ -155,9 +196,14 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
                 await AttachLutAsync();
                 EffectsChanged?.Invoke(this, EventArgs.Empty);
             }
+            WriteCompressorProps(); // Tonverzögerung folgt der LUT
             await UpdateLutPreviewAsync();
         }
         finally { _gate.Release(); }
+
+        // Tonverzögerung braucht den Audioeffekt; außerhalb des Gates einbinden (EnsureCompressorAsync wartet selbst darauf).
+        if (NeedAudioEffect && !IsCompressorActive && !_compressorAttempted && _capture is not null && _hasAudio)
+            await EnsureCompressorAsync();
     }
 
     private void WriteLutProps()
@@ -377,7 +423,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             if (!CompatibilityMode)
             {
                 if (WantLutEffect) await AttachLutAsync();
-                if (_hasAudio && _compressorSettings.IsActive) await AttachCompressorAsync();
+                if (_hasAudio && NeedAudioEffect) await AttachCompressorAsync();
             }
             await StartPreviewAsync();
             if (!CompatibilityMode) await UpdateLutPreviewAsync();
@@ -476,6 +522,7 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             }
 
             _currentProps = match.Props;
+            WriteCompressorProps(); // Tonverzögerung hängt von der Bildrate ab
             await StopLutPreviewAsync(restartPlayerPreview: false);
             await StartPreviewAsync(); // Vorschau neu verbinden, damit sie das neue Format zeigt.
             await UpdateLutPreviewAsync();
@@ -598,7 +645,8 @@ public sealed class MediaCaptureRecordingBackend : IRecordingBackend
             {
                 ErrorReporter.Step($"Kamera: Aufnahme vorbereiten ({profile.Video?.Subtype} {profile.Video?.Width}x{profile.Video?.Height}, " +
                                    $"Pixel {Par(profile.Video)} (Quelle {Par(_currentProps)}), " +
-                                   $"Ton {(profile.Audio is null ? "nein" : profile.Audio.Subtype)})");
+                                   $"Ton {(profile.Audio is null ? "nein" : profile.Audio.Subtype)}, " +
+                                   $"Tonverzögerung {AudioDelayMs:0.#} ms)");
                 _recording = await _capture.PrepareLowLagRecordToStorageFileAsync(profile, file);
                 ErrorReporter.Step("Kamera: Aufnahme starten");
                 await _recording.StartAsync();
